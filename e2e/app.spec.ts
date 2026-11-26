@@ -1,0 +1,541 @@
+import { expect, test, type Page } from '@playwright/test';
+
+/* ---------------- helpers ---------------- */
+
+type ProfileSeed = Partial<{
+  childName: string;
+  method: 'pump' | 'mdi';
+  hybridClosedLoop: boolean;
+  tdd: number | null;
+  teamPhone: string;
+  pumpModel: string;
+}>;
+
+/** Start the app with the disclaimer accepted and a profile saved. */
+async function start(page: Page, profile: ProfileSeed = {}, extra: Record<string, unknown> = {}) {
+  await page.goto('/');
+  await page.evaluate(
+    ([p, e]) => {
+      localStorage.clear();
+      localStorage.setItem('sickday.accepted.v1', 'true');
+      localStorage.setItem(
+        'sickday.profile.v1',
+        JSON.stringify({ childName: 'Sam', method: 'pump', tdd: 30, pumpModel: 'Omnipod 5', teamPhone: '03 9000 0000', ...p }),
+      );
+      for (const [k, v] of Object.entries(e)) localStorage.setItem(k, JSON.stringify(v));
+    },
+    [profile, extra] as const,
+  );
+  await page.reload();
+}
+
+const main = (page: Page) => page.locator('main');
+
+async function answerNo(page: Page) {
+  await page.getByRole('button', { name: 'No', exact: true }).click();
+}
+
+async function enterNumbers(page: Page, glucose: string, ketones?: string) {
+  await page.getByLabel('Glucose').fill(glucose);
+  if (ketones !== undefined) await page.getByLabel('Blood ketones').fill(ketones);
+}
+
+async function whatToDo(page: Page) {
+  await page.getByRole('button', { name: 'What to do' }).click();
+}
+
+async function runCheck(page: Page, glucose: string, ketones: string) {
+  await answerNo(page);
+  await enterNumbers(page, glucose, ketones);
+  await whatToDo(page);
+}
+
+/** The big dose number on the result screen, e.g. "3–4.5". */
+const doseText = (page: Page) => page.getByText('Extra insulin now').locator('..').locator('div').nth(1);
+
+/** Fail any test that logs a console error or throws. */
+test.beforeEach(async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  (page as unknown as { _errors: string[] })._errors = errors;
+});
+test.afterEach(async ({ page }) => {
+  expect((page as unknown as { _errors: string[] })._errors).toEqual([]);
+});
+
+/* ---------------- onboarding & setup ---------------- */
+
+test.describe('onboarding and setup', () => {
+  test('first run: disclaimer → setup → save → check', async ({ page }) => {
+    await page.goto('/');
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Sick Day Helper' })).toBeVisible();
+    await page.getByRole('button', { name: 'I understand' }).click();
+
+    // No TDD yet → Setup tab, save disabled
+    await expect(page.getByText('Patient name')).toBeVisible();
+    const save = page.getByRole('button', { name: 'Enter TDD to continue' });
+    await expect(save).toBeDisabled();
+
+    await page.getByLabel('Total daily dose in units').fill('30');
+    await expect(main(page).getByText('1.5 u')).toBeVisible(); // 5%
+    await expect(main(page).getByText('6 u')).toBeVisible(); // 20%
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByText('Any danger signs?')).toBeVisible();
+  });
+
+  test('pump TDD calculator averages days', async ({ page }) => {
+    await start(page);
+    await page.getByRole('button', { name: 'Setup' }).click();
+    await page.getByText('Work it out').click();
+    await page.getByPlaceholder('Day 1 (u)').fill('28');
+    await page.getByPlaceholder('Day 2 (u)').fill('32');
+    await page.getByPlaceholder('Day 3 (u)').fill('33');
+    await expect(main(page).getByText('31 u')).toBeVisible();
+    await page.getByRole('button', { name: 'Use', exact: true }).click();
+    await expect(page.getByLabel('Total daily dose in units')).toHaveValue('31');
+  });
+
+  test('pens TDD calculator adds doses', async ({ page }) => {
+    await start(page, { method: 'mdi' });
+    await page.getByRole('button', { name: 'Setup' }).click();
+    await page.getByText('Work it out').click();
+    await page.getByPlaceholder('Long-acting per day (u)').fill('12');
+    await page.getByPlaceholder('Rapid-acting dose 1 (u)').fill('4');
+    await page.getByPlaceholder('Rapid-acting dose 2 (u)').fill('5.5');
+    await expect(main(page).getByText('21.5 u')).toBeVisible();
+  });
+
+  test('negative numbers and letters cannot be typed anywhere', async ({ page }) => {
+    await start(page);
+    await page.getByRole('button', { name: 'Setup' }).click();
+    const tdd = page.getByLabel('Total daily dose in units');
+    await tdd.fill('');
+    await tdd.pressSequentially('-25e');
+    await expect(tdd).toHaveValue('25');
+
+    await page.getByRole('button', { name: 'Check' }).click();
+    await answerNo(page);
+    const g = page.getByLabel('Glucose');
+    await g.pressSequentially('-12.5');
+    await expect(g).toHaveValue('12.5');
+    const k = page.getByLabel('Blood ketones');
+    await k.pressSequentially('-0.8');
+    await expect(k).toHaveValue('0.8');
+    // pasted negative is cleaned too
+    await g.fill('-7');
+    await expect(g).toHaveValue('7');
+  });
+
+  test('setup persists after reload', async ({ page }) => {
+    await start(page);
+    await page.getByRole('button', { name: 'Setup' }).click();
+    await page.getByPlaceholder('Optional').fill('Mia');
+    await page.reload();
+    await expect(page.locator('header')).toContainText('Mia');
+  });
+
+  test('“Change” link goes to Setup', async ({ page }) => {
+    await start(page);
+    await page.getByRole('button', { name: 'Change' }).click();
+    await expect(page.getByText('Patient name')).toBeVisible();
+  });
+
+  test('plan settings change the dose', async ({ page }) => {
+    await start(page);
+    await page.getByRole('button', { name: 'Setup' }).click();
+    await page.getByText('Plan settings').click();
+    // first row: ketones 0.6–1.5, BG 8–13 → change 5–10 to 10–20
+    const row = page.getByText('Ket 0.6–1.5 · BG 8–13').locator('..');
+    await row.getByRole('textbox').nth(0).fill('10');
+    await row.getByRole('textbox').nth(1).fill('20');
+    await page.getByRole('button', { name: 'Check' }).click();
+    await runCheck(page, '10', '1.0');
+    await expect(doseText(page)).toContainText('3–6');
+  });
+});
+
+/* ---------------- danger signs ---------------- */
+
+test.describe('danger signs', () => {
+  test('Yes then What to do with nothing picked → go to hospital (never blocked)', async ({ page }) => {
+    await start(page);
+    await page.getByRole('button', { name: 'Yes', exact: true }).click();
+    const go = page.getByRole('button', { name: 'What to do' });
+    await expect(go).toBeEnabled();
+    await go.click();
+    await expect(main(page)).toContainText('Go to hospital emergency now');
+    await expect(main(page)).toContainText('Danger signs reported.');
+  });
+
+  test('Yes + drowsy → Call 000 now', async ({ page }) => {
+    await start(page);
+    await page.getByRole('button', { name: 'Yes', exact: true }).click();
+    await page.getByRole('button', { name: /Drowsy or confused/ }).click();
+    await expect(page.getByRole('button', { name: /Drowsy or confused/ })).toHaveAttribute('aria-pressed', 'true');
+    await whatToDo(page);
+    await expect(main(page).getByRole('heading', { name: 'Call 000 now' })).toBeVisible();
+  });
+
+  test('Yes + stomach pain → hospital, and back keeps the selection', async ({ page }) => {
+    await start(page);
+    await page.getByRole('button', { name: 'Yes', exact: true }).click();
+    await page.getByRole('button', { name: /Stomach pain/ }).click();
+    await whatToDo(page);
+    await expect(main(page)).toContainText('Danger sign: Stomach pain.');
+    await page.getByRole('button', { name: 'Back' }).click();
+    await expect(page.getByText('Which ones?')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Stomach pain/ })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('tapping a sign twice unselects it', async ({ page }) => {
+    await start(page);
+    await page.getByRole('button', { name: 'Yes', exact: true }).click();
+    const tile = page.getByRole('button', { name: /Strange breathing/ });
+    await tile.click();
+    await tile.click();
+    await expect(tile).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('Back from “Which ones?” returns to the question', async ({ page }) => {
+    await start(page);
+    await page.getByRole('button', { name: 'Yes', exact: true }).click();
+    await page.getByRole('button', { name: 'Back' }).click();
+    await expect(page.getByText('Any danger signs?')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'No', exact: true })).toBeVisible();
+  });
+});
+
+/* ---------------- glucose & ketone scenarios (ADEA table) ---------------- */
+
+test.describe('glucose and ketones', () => {
+  const cases: { g: string; k: string; title: string; dose?: string; sev: string }[] = [
+    { g: '6', k: '0.2', title: 'No ketones: keep watching', sev: 'Keep watching' },
+    { g: '16', k: '0.3', title: 'No ketones: keep watching', sev: 'Keep watching' },
+    { g: '10', k: '1.0', title: 'Ketones: give extra insulin', dose: '1.5–3', sev: 'Action needed' },
+    { g: '18', k: '1.0', title: 'Ketones: give extra insulin', dose: '3–4.5', sev: 'Action needed' },
+    { g: '11', k: '2.0', title: 'Ketones: give extra insulin', dose: '3–4.5', sev: 'Urgent' },
+    { g: '18', k: '2.0', title: 'Ketones: give extra insulin', dose: '4.5–6', sev: 'Urgent' },
+    { g: '6', k: '1.0', title: 'Ketones with lower glucose: give carbs', sev: 'Action needed' },
+    { g: '6', k: '2.0', title: 'Ketones with lower glucose: give carbs', sev: 'Urgent' },
+    { g: '3.2', k: '0.1', title: 'Treat the hypo first', sev: 'Action needed' },
+    { g: '3.2', k: '1.0', title: 'Treat the hypo first', sev: 'Urgent' },
+    { g: '18', k: '3.2', title: 'Go to hospital emergency now', sev: 'Emergency' },
+  ];
+  for (const c of cases) {
+    test(`BG ${c.g}, ketones ${c.k} → ${c.title}`, async ({ page }) => {
+      await start(page);
+      await runCheck(page, c.g, c.k);
+      await expect(main(page).getByRole('heading', { name: c.title })).toBeVisible();
+      await expect(main(page)).toContainText(c.sev, { ignoreCase: true });
+      if (c.dose) await expect(doseText(page)).toContainText(c.dose);
+      else await expect(page.getByText('Extra insulin now')).toHaveCount(0);
+      // flowchart is drawn with the outcome
+      await expect(page.getByLabel('Decision flowchart')).toContainText(c.title);
+    });
+  }
+
+  test('urine ketones moderate + BG 18 → 15–20%', async ({ page }) => {
+    await start(page);
+    await answerNo(page);
+    await enterNumbers(page, '18');
+    await page.getByRole('radio', { name: 'Urine' }).click();
+    await page.getByRole('radio', { name: 'Mod' }).click();
+    await whatToDo(page);
+    await expect(doseText(page)).toContainText('4.5–6');
+  });
+
+  test('ketones not tested → check ketones now', async ({ page }) => {
+    await start(page);
+    await answerNo(page);
+    await enterNumbers(page, '15');
+    await page.getByRole('radio', { name: 'Not tested' }).click();
+    await whatToDo(page);
+    await expect(main(page).getByRole('heading', { name: 'Check ketones now' })).toBeVisible();
+  });
+
+  test('pump vs pens give different instructions', async ({ page }) => {
+    await start(page, { method: 'pump', pumpModel: 'Tandem t:slim X2' });
+    await runCheck(page, '18', '1.0');
+    await expect(main(page)).toContainText('by pen');
+    await expect(main(page)).toContainText('Change infusion set');
+
+    await start(page, { method: 'mdi' });
+    await runCheck(page, '18', '1.0');
+    await expect(main(page)).toContainText('rapid-acting insulin now');
+    await expect(main(page)).not.toContainText('infusion set');
+  });
+
+  test('Omnipod says “Change the pod”', async ({ page }) => {
+    await start(page, { pumpModel: 'Omnipod 5' });
+    await runCheck(page, '18', '1.0');
+    await expect(main(page)).toContainText('Change the pod');
+  });
+
+  test('auto mode pump → 5–10 g for a hypo', async ({ page }) => {
+    await start(page, { hybridClosedLoop: true });
+    await runCheck(page, '3.1', '0.1');
+    await expect(main(page)).toContainText('Give 5–10 g of fast sugar');
+  });
+
+  test('2 extra doses already given, ketones high, BG high → hospital', async ({ page }) => {
+    await start(page);
+    await answerNo(page);
+    await enterNumbers(page, '18', '2.0');
+    await page.getByRole('radio', { name: '2+' }).click();
+    await whatToDo(page);
+    await expect(main(page).getByRole('heading', { name: 'Go to hospital emergency now' })).toBeVisible();
+  });
+
+  test('still low after 2 hypo treatments → emergency', async ({ page }) => {
+    await start(page);
+    await answerNo(page);
+    await enterNumbers(page, '3.0', '0.1');
+    await page.getByRole('radio', { name: '2+' }).click();
+    await whatToDo(page);
+    await expect(main(page)).toContainText('Emergency', { ignoreCase: true });
+  });
+
+  test('What to do is disabled until numbers are valid', async ({ page }) => {
+    await start(page);
+    await answerNo(page);
+    const go = page.getByRole('button', { name: 'What to do' });
+    await expect(go).toBeDisabled();
+    await enterNumbers(page, '0', '0.5');
+    await expect(go).toBeDisabled(); // glucose 0 is not valid
+    await enterNumbers(page, '45', '0.5');
+    await expect(go).toBeDisabled(); // out of range
+    await enterNumbers(page, '9', '');
+    await expect(go).toBeDisabled(); // blood ketones empty
+    await enterNumbers(page, '9', '.');
+    await expect(go).toBeDisabled();
+    await enterNumbers(page, '9', '0.4');
+    await expect(go).toBeEnabled();
+  });
+
+  test('no TDD → shows % only and a warning', async ({ page }) => {
+    await start(page, { tdd: null });
+    await page.getByRole('button', { name: 'Check' }).click();
+    await runCheck(page, '10', '1.0');
+    await expect(page.getByText('Extra insulin now')).toHaveCount(0);
+    await expect(main(page)).toContainText('Enter your child’s total daily dose');
+  });
+
+  test('Back from numbers returns to danger signs', async ({ page }) => {
+    await start(page);
+    await answerNo(page);
+    await page.getByRole('button', { name: 'Back' }).click();
+    await expect(page.getByText('Any danger signs?')).toBeVisible();
+  });
+
+  test('Back from result returns to numbers with values kept', async ({ page }) => {
+    await start(page);
+    await runCheck(page, '12', '0.9');
+    await page.getByRole('button', { name: 'Back' }).click();
+    await expect(page.getByLabel('Glucose')).toHaveValue('12');
+    await expect(page.getByLabel('Blood ketones')).toHaveValue('0.9');
+  });
+});
+
+/* ---------------- log ---------------- */
+
+test.describe('log', () => {
+  test('save → log entry, next-check timer, and extra doses prefilled next time', async ({ page }) => {
+    await start(page);
+    await runCheck(page, '18', '1.0');
+    await page.getByRole('textbox').filter({ hasText: '' }).first(); // ensure inputs rendered
+    await main(page).getByPlaceholder('0').fill('3');
+    await page.getByPlaceholder('Note (optional)').fill('Changed pod');
+    await page.getByRole('button', { name: 'Save' }).click();
+
+    await expect(page.getByRole('button', { name: /Share with team/ })).toBeVisible();
+    await expect(main(page)).toContainText('Changed pod');
+    await expect(main(page)).toContainText('3 u');
+    await expect(main(page)).toContainText('Next check in');
+
+    // Next check: 1 extra dose already recorded → prefilled
+    await page.getByRole('button', { name: 'Check' }).click();
+    await answerNo(page);
+    await enterNumbers(page, '17', '1.2');
+    await expect(page.getByRole('radio', { name: '1' })).toHaveAttribute('aria-checked', 'true');
+  });
+
+  test('danger-sign entry shows “—” for glucose', async ({ page }) => {
+    await start(page);
+    await page.getByRole('button', { name: 'Yes', exact: true }).click();
+    await whatToDo(page);
+    await page.getByRole('button', { name: 'Save' }).click();
+    const card = main(page).locator('[data-slot=card]').first();
+    await expect(card).toContainText('Glucose—');
+  });
+
+  test('delete entry and clear log', async ({ page }) => {
+    await start(page);
+    for (const g of ['9', '10']) {
+      await runCheck(page, g, '0.2');
+      await page.getByRole('button', { name: 'Save' }).click();
+      await page.getByRole('button', { name: 'Check' }).click();
+    }
+    await page.getByRole('button', { name: 'Log' }).click();
+    await expect(page.getByRole('button', { name: 'Delete entry' })).toHaveCount(2);
+    await page.getByRole('button', { name: 'Delete entry' }).first().click();
+    await expect(page.getByRole('button', { name: 'Delete entry' })).toHaveCount(1);
+
+    await page.getByRole('button', { name: 'Clear log' }).click();
+    await expect(page.getByRole('dialog')).toContainText('Clear the whole log?');
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.getByRole('button', { name: 'Delete entry' })).toHaveCount(1);
+    await page.getByRole('button', { name: 'Clear log' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Clear' }).click();
+    await expect(main(page)).toContainText('No checks yet');
+  });
+
+  test('share copies the log when Web Share is not available', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await start(page);
+    await page.evaluate(() => Object.defineProperty(navigator, 'share', { value: undefined }));
+    await runCheck(page, '9', '0.2');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await page.evaluate(() => Object.defineProperty(navigator, 'share', { value: undefined }));
+    await page.getByRole('button', { name: /Share with team/ }).click();
+    await expect(page.getByRole('button', { name: /Copied/ })).toBeVisible();
+    const text = await page.evaluate(() => navigator.clipboard.readText());
+    expect(text).toContain('Sick day log – Sam');
+    expect(text).toContain('BG 9');
+  });
+});
+
+/* ---------------- header, help, layout ---------------- */
+
+test.describe('header, help and layout', () => {
+  test('Call 000 opens demo dialog and does not dial', async ({ page }) => {
+    await start(page);
+    await page.locator('header').getByRole('button', { name: 'Call 000' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('Demo only');
+    await dialog.getByRole('button', { name: 'OK' }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(page.url()).toBe('http://localhost:5174/');
+  });
+
+  test('Call 000 on the emergency result also shows the demo dialog', async ({ page }) => {
+    await start(page);
+    await page.getByRole('button', { name: 'Yes', exact: true }).click();
+    await whatToDo(page);
+    await main(page).getByRole('button', { name: 'Call 000' }).click();
+    await expect(page.getByRole('dialog')).toContainText('Demo only');
+  });
+
+  test('? opens an explanation', async ({ page }) => {
+    await start(page);
+    await page.getByRole('button', { name: 'Setup' }).click();
+    await page.getByRole('button', { name: 'What is TDD?' }).click();
+    await expect(page.getByText('all insulin in 24 hours')).toBeVisible();
+  });
+
+  test('team button only shows when a phone number is set', async ({ page }) => {
+    await start(page, { teamPhone: '' });
+    await expect(page.locator('header').getByRole('button', { name: 'Team' })).toHaveCount(0);
+    await start(page, { teamPhone: '03 9000 0000' });
+    await page.locator('header').getByRole('button', { name: 'Team' }).click();
+    await expect(page.getByText('03 9000 0000')).toBeVisible(); // number shown as text
+    await expect(page.getByRole('link', { name: 'Call', exact: true })).toHaveAttribute('href', 'tel:0390000000');
+  });
+
+  test('no screen scrolls sideways on a phone', async ({ page }) => {
+    await start(page);
+    const noSideScroll = async () =>
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await noSideScroll();
+    for (const tab of ['Log', 'Setup', 'Check']) {
+      await page.getByRole('button', { name: tab, exact: true }).click();
+      await noSideScroll();
+    }
+    await runCheck(page, '18', '2.0');
+    await noSideScroll();
+  });
+
+  test('switching tabs starts at the top', async ({ page }) => {
+    await start(page);
+    await page.getByRole('button', { name: 'Setup' }).click();
+    await page.evaluate(() => window.scrollTo(0, 2000));
+    await page.getByRole('button', { name: 'Log' }).click();
+    await page.getByRole('button', { name: 'Setup' }).click();
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  });
+
+  test('tapping Check while on Check restarts the check', async ({ page }) => {
+    await start(page);
+    await answerNo(page);
+    await page.getByRole('button', { name: 'Check' }).click();
+    await expect(page.getByText('Any danger signs?')).toBeVisible();
+  });
+});
+
+test('storage blocked: app still works', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get() {
+        throw new Error('blocked');
+      },
+    });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'I understand' }).click();
+  await page.getByLabel('Total daily dose in units').fill('30');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Any danger signs?')).toBeVisible();
+});
+
+test('host data-theme=dark switches to dark mode', async ({ page }) => {
+  await start(page);
+  await page.evaluate(() => (document.documentElement.dataset.theme = 'dark'));
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await page.evaluate(() => (document.documentElement.dataset.theme = 'light'));
+  await expect(page.locator('html')).not.toHaveClass(/dark/);
+});
+
+test.describe('trend chart', () => {
+  test('no history → hint instead of a chart', async ({ page }) => {
+    await start(page);
+    await runCheck(page, '11', '0.7');
+    await expect(main(page)).toContainText('Save each check to see glucose and ketones over time.');
+    await expect(page.getByRole('img', { name: 'Glucose over time' })).toHaveCount(0);
+  });
+
+  test('history + current reading → glucose and ketone charts with doses', async ({ page }) => {
+    const now = Date.now();
+    const mk = (agoH: number, g: number, k: number, dose: number | null) => ({
+      id: String(agoH),
+      time: new Date(now - agoH * 3600e3).toISOString(),
+      input: { glucose: g, ketones: { kind: 'blood', value: k }, redFlags: [], extraDosesGiven: 0, hypoTreatmentsGiven: 0 },
+      severity: 'action',
+      title: 'Ketones: give extra insulin',
+      dose: null,
+      doseGiven: dose,
+      note: '',
+      recheckMinutes: 120,
+    });
+    await start(page, {}, { 'sickday.log.v1': [mk(2, 15.1, 1.1, 3), mk(4, 17.8, 1.8, 5), mk(30, 9, 0.1, null)] });
+    await runCheck(page, '11.2', '0.7');
+    const g = page.getByRole('img', { name: 'Glucose over time' });
+    await expect(g).toBeVisible();
+    await expect(page.getByRole('img', { name: 'Blood ketones over time' })).toBeVisible();
+    await expect(g).toContainText('5u');
+    await expect(g).toContainText('3u');
+    await expect(g.locator('circle[r="4"]')).toHaveCount(2); // 30 h old entry is outside the 24 h window
+    await expect(main(page)).toContainText('Now 11.2');
+
+    // tap a point → value shown
+    await g.scrollIntoViewIfNeeded();
+    const box = (await g.boundingBox())!;
+    await page.touchscreen.tap(box.x + box.width - 40, box.y + box.height / 2);
+    await expect(main(page)).toContainText('Now · 11.2 mmol/L');
+
+    // Log tab shows the chart too
+    await page.getByRole('button', { name: 'Log' }).click();
+    await expect(page.getByRole('img', { name: 'Glucose over time' })).toBeVisible();
+  });
+});
