@@ -168,13 +168,13 @@ function FeedbackBookmark({ screen }: { screen: string }) {
         onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), start())}
         style={{ top: `${tabY * 100}%`, height: TAB_H, touchAction: 'none' }}
         className={cn(
-          'feedback-tab fixed right-0 z-30 flex w-10 flex-col items-center justify-center rounded-l-2xl pr-0.5 text-white outline-none focus-visible:ring-3 focus-visible:ring-violet-300',
+          'feedback-tab fixed right-0 z-30 flex w-10 flex-col items-center justify-center rounded-l-lg pr-0.5 text-white outline-none focus-visible:ring-3 focus-visible:ring-violet-300',
           open ? 'translate-x-full opacity-0' : 'translate-x-1 hover:translate-x-0 active:translate-x-0',
           dragging ? 'scale-105 cursor-grabbing transition-none' : 'transition-[translate,opacity,scale] duration-300 ease-out',
           hello && !open && 'feedback-tab-hello',
         )}
       >
-        <span className="text-[11px] font-semibold tracking-wide [writing-mode:vertical-rl] rotate-180 [text-shadow:0_1px_1px_rgb(46_16_101/0.35)]">Feedback</span>
+        <span className="text-sm font-medium [writing-mode:vertical-rl] rotate-180 [text-shadow:0_1px_1px_rgb(46_16_101/0.35)]">Feedback</span>
       </button>
 
       {open && (
