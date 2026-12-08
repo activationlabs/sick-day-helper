@@ -17,6 +17,7 @@ import { Flowchart } from './Flowchart';
 import { HelpTip } from './HelpTip';
 import { NumInput } from './NumInput';
 import { Segmented } from './Segmented';
+import { setBusy } from '@/lib/update';
 import { episodePoints, hasReadings, TrendCharts } from './TrendChart';
 
 interface Props {
@@ -98,6 +99,13 @@ export function Check({ profile, plan, log, onSave, onEditSetup }: Props) {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [step]);
+
+  // Something entered and not saved yet: an app update must ask before reloading.
+  const entering = step !== 'flags' || flags.length > 0 || glucose !== '' || kBlood !== '' || doseGiven !== '' || note !== '';
+  useEffect(() => {
+    setBusy(entering);
+    return () => setBusy(false);
+  }, [entering]);
 
   const ketones: KetoneReading =
     kMode === 'blood'

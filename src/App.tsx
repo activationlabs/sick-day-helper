@@ -1,4 +1,4 @@
-import { ClipboardList, HeartPulse, Phone, Settings, ShieldCheck, Stethoscope } from 'lucide-react';
+import { ClipboardList, HeartPulse, Phone, RefreshCw, Settings, ShieldCheck, Stethoscope } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -12,6 +12,7 @@ import { track } from './lib/analytics';
 import { DEFAULT_PLAN, DEFAULT_PROFILE, SOURCE } from './lib/guidelines';
 import { KEYS, useStored } from './lib/storage';
 import type { LogEntry, PlanSettings, Profile } from './lib/types';
+import { installUpdateCheck } from './lib/update';
 import { cn } from './lib/utils';
 
 type Tab = 'check' | 'log' | 'setup';
@@ -29,6 +30,8 @@ export default function App() {
   const [log, setLog] = useStored<LogEntry[]>(KEYS.log, []);
   const [tab, setTab] = useState<Tab>(profile.tdd ? 'check' : 'setup');
   const [checkKey, setCheckKey] = useState(0);
+  const [updateReady, setUpdateReady] = useState<(() => void) | null>(null);
+  useEffect(() => installUpdateCheck((reload) => setUpdateReady(() => reload)), []);
 
   // Start every tab at the top.
   useEffect(() => {
@@ -149,6 +152,30 @@ export default function App() {
           </HelpTip>
         </p>
       </main>
+
+      {updateReady && (
+        <div role="alertdialog" aria-label="New version available" className="fixed inset-x-0 bottom-20 z-30 mx-auto max-w-xl px-4 pb-[env(safe-area-inset-bottom)]">
+          <Card className="shadow-lg">
+            <CardContent className="grid gap-3">
+              <div className="flex gap-3">
+                <RefreshCw className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
+                <div className="text-sm">
+                  <div className="font-medium">New version available</div>
+                  <div className="text-muted-foreground">Refreshing clears this check. Saved checks are kept.</div>
+                </div>
+              </div>
+              <div className="flex justify-end gap-2">
+                <Button variant="ghost" onClick={() => setUpdateReady(null)}>
+                  Later
+                </Button>
+                <Button onClick={() => updateReady()}>
+                  <RefreshCw /> Refresh now
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
 
       <nav className="fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
         <div className="mx-auto grid max-w-xl grid-cols-3">

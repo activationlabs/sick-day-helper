@@ -914,3 +914,67 @@ test.describe('native feel', () => {
     await expectNoSelectableText(page); // log
   });
 });
+
+/* ---------------- updates ---------------- */
+
+test.describe('app updates', () => {
+  test.use({ serviceWorkers: 'block' }); // so page.route sees the version check
+  /** Pretend a new build was deployed: the version check sees a different script name. */
+  const deployNewBuild = (page: Page) =>
+    page.route(/\/\?v=\d+$/, (r) =>
+      r.fulfill({ contentType: 'text/html', body: '<script type="module" src="./assets/index-NEWBUILD1.js"></script>' }),
+    );
+  const comeBack = (page: Page) =>
+    page.evaluate(() => {
+      (window as unknown as { stale: boolean }).stale = true; // gone after a reload
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+  const reloaded = (page: Page) =>
+    page.evaluate(() => !(window as unknown as { stale?: boolean }).stale).catch(() => false); // mid-navigation
+
+  test('nothing being entered: refreshes to the new version by itself, once', async ({ page }) => {
+    await start(page);
+    await page.getByRole('button', { name: 'Log' }).click();
+    await deployNewBuild(page);
+    await comeBack(page);
+    await expect.poll(() => reloaded(page)).toBe(true);
+    // the server still says "new build" but this page is what we got: no reload loop
+    await comeBack(page);
+    await page.waitForTimeout(500);
+    expect(await reloaded(page)).toBe(false);
+  });
+
+  test('same version: no refresh', async ({ page }) => {
+    await start(page);
+    await comeBack(page);
+    await page.waitForTimeout(500);
+    expect(await reloaded(page)).toBe(false);
+  });
+
+  test('in the middle of a check: asks with “Refresh now” instead of reloading', async ({ page }) => {
+    await start(page);
+    await answerNo(page);
+    await page.getByLabel(/glucose/i).first().fill('12');
+    await deployNewBuild(page);
+    await comeBack(page);
+    const popup = page.getByRole('alertdialog', { name: 'New version available' });
+    await expect(popup).toBeVisible();
+    expect(await reloaded(page)).toBe(false);
+    await popup.getByRole('button', { name: 'Later' }).click();
+    await expect(popup).toHaveCount(0);
+    await comeBack(page);
+    await page.getByRole('button', { name: 'Refresh now' }).click();
+    await expect.poll(() => reloaded(page)).toBe(true);
+  });
+});
+
+test('version checks go to the network and are not kept in the offline cache', async ({ page }) => {
+  await start(page);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload(); // now controlled by the service worker
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await page.waitForTimeout(800);
+  const keys = await page.evaluate(async () => (await (await caches.open('sickday-v1')).keys()).map((r) => r.url));
+  expect(keys.some((k) => k.includes('?v='))).toBe(false);
+  expect(keys.some((k) => /assets\/index-[\w-]+\.js$/.test(k))).toBe(true);
+});
