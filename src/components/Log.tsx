@@ -1,7 +1,8 @@
-import { BellRing, ClipboardList, Copy, Mail, MessageSquare, Share2, Trash2 } from 'lucide-react';
+import { BellRing, CalendarPlus, Check, ClipboardList, Copy, Mail, MessageSquare, Share2, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import {
   Dialog,
   DialogContent,
@@ -13,6 +14,7 @@ import {
 import { SEV } from '@/lib/severity';
 import type { LogEntry, Profile } from '@/lib/types';
 import { track } from '@/lib/analytics';
+import { downloadIcs, googleCalendarHref, reminderFor } from '@/lib/reminder';
 import { mailtoHref, shareSubject, shareText, smsHref, smsText } from '@/lib/share';
 import { cn } from '@/lib/utils';
 import { episodePoints, TrendCharts } from './TrendChart';
@@ -25,8 +27,9 @@ function ketoneText(e: LogEntry) {
   return k.kind === 'blood' ? `${k.value}` : k.kind === 'urine' ? `urine ${k.level}` : '—';
 }
 
-export function NextCheck({ log }: { log: LogEntry[] }) {
+export function NextCheck({ log, name = '' }: { log: LogEntry[]; name?: string }) {
   const [now, setNow] = useState(() => Date.now());
+  const [added, setAdded] = useState(false);
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 15_000);
     return () => clearInterval(t);
@@ -37,6 +40,8 @@ export function NextCheck({ log }: { log: LogEntry[] }) {
   if (now - due > 6 * 3600_000) return null; // stale episode
   const mins = Math.round((due - now) / 60_000);
   const overdue = mins <= 0;
+  const reminder = reminderFor(due, name);
+  const at = new Date(due).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
   return (
     <div
       className={cn(
@@ -46,19 +51,56 @@ export function NextCheck({ log }: { log: LogEntry[] }) {
           : 'bg-card',
       )}
     >
-      <BellRing className={cn('size-5', overdue ? 'text-orange-600' : 'text-violet-600')} />
-      <div className="flex-1">
+      <BellRing className={cn('size-5 shrink-0', overdue ? 'text-orange-600' : 'text-violet-600')} />
+      <div className="min-w-0 flex-1 leading-tight">
         {overdue ? (
           <b>Check due now</b>
         ) : (
           <>
-            Next check in <b>{mins >= 60 ? `${Math.floor(mins / 60)} h ${mins % 60} min` : `${mins} min`}</b>
+            Next check in{' '}
+            <b className="whitespace-nowrap">
+              {mins >= 60 ? `${Math.floor(mins / 60)} h${mins % 60 ? ` ${mins % 60} min` : ''}` : `${mins} min`}
+            </b>
           </>
         )}
+        <div className="text-sm text-muted-foreground">at {at}</div>
       </div>
-      <span className="text-sm text-muted-foreground">
-        {new Date(due).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
-      </span>
+      {!overdue && (
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button variant="outline" size="sm" className="h-9 shrink-0">
+              {added ? <Check /> : <CalendarPlus />} {added ? 'Added' : 'Remind me'}
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="end" className="w-60">
+            <div className="grid gap-2">
+              <div className="text-xs text-muted-foreground">Add a calendar alarm for {at}</div>
+              <Button
+                onClick={() => {
+                  downloadIcs(reminder);
+                  track('reminder_added', { via: 'ics' });
+                  setAdded(true);
+                }}
+              >
+                <CalendarPlus /> Phone calendar
+              </Button>
+              <Button variant="outline" asChild>
+                <a
+                  href={googleCalendarHref(reminder)}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={() => {
+                    track('reminder_added', { via: 'google' });
+                    setAdded(true);
+                  }}
+                >
+                  Google Calendar
+                </a>
+              </Button>
+            </div>
+          </PopoverContent>
+        </Popover>
+      )}
     </div>
   );
 }
@@ -102,7 +144,7 @@ export function Log({ log, setLog, profile }: { log: LogEntry[]; setLog: (l: Log
 
   return (
     <div className="flex flex-col gap-3">
-      <NextCheck log={log} />
+      <NextCheck log={log} name={profile.childName} />
       {trend.length > 1 && (
         <Card>
           <CardContent>
@@ -120,7 +162,7 @@ export function Log({ log, setLog, profile }: { log: LogEntry[]; setLog: (l: Log
               </a>
             </Button>
             <Button asChild className="h-12">
-              <a href={smsHref(smsText(log, profile))} onClick={() => track('log_shared', { via: 'sms', entries: log.length })}>
+              <a href={smsHref(profile.carerPhone, smsText(log, profile))} onClick={() => track('log_shared', { via: 'sms', entries: log.length })}>
                 <MessageSquare /> Text
               </a>
             </Button>

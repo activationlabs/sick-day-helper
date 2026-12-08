@@ -6,18 +6,24 @@ A free, mobile-first web app for parents of children with type 1 diabetes. When 
 2. Takes **glucose + ketones** (blood mmol/L or urine strip).
 3. Works out **extra insulin as % of total daily dose (TDD)**, in units, rounded down, capped at 15 u.
 4. Shows **where they are on the sick day flowchart** (chosen path highlighted).
-5. Gives pump-specific or injection-specific actions, a **next-check timer**, and a log that can be **shared** with the team or another carer.
+5. Gives pump-specific or injection-specific actions, including **auto-mode steps per pump** (780G SmartGuard,
+   t:slim X2 / Mobi Control-IQ, Omnipod 5 Automated Mode, YpsoPump CamAPS FX) from NDSS clinical guide v4.1.0
+   Appendix 3 (`src/lib/pumps.ts`).
+6. Shows a **next-check timer** with a calendar alarm (“Remind me”: .ics or Google Calendar).
+7. Sends the log to a carer by **email** (full update) or **text** (one short SMS), with optional saved recipients.
+8. Installs to the home screen and **works offline** (manifest + `public/sw.js`).
 
-All data stays on the device (localStorage). No backend, no accounts.
+Personal and health data stay on the device (localStorage). No backend, no accounts. Anonymous usage events only (below).
 
 Stack: React 19 + TypeScript + Vite, Tailwind CSS v4 + shadcn/ui (Radix, Nova preset), lucide icons.
-`DEMO_MODE` in `src/lib/guidelines.ts` makes “Call 000” show a demo dialog instead of dialling.
+“Call 000” shows a demo dialog unless the build sets `VITE_DEMO_MODE=false` (repo variable `DEMO_MODE` in the deploy
+workflow); then it is a real `tel:000` link.
 
 ```bash
 npm install
 npm run dev        # http://localhost:5173
 npm test           # rules engine unit tests (vitest)
-npm run test:e2e   # 45 end-to-end tests on a phone-sized Chrome (Playwright, uses installed Chrome)
+npm run test:e2e   # 64 end-to-end tests on a phone-sized Chrome (Playwright, uses installed Chrome)
 npm run build      # static site in dist/, deployable to any static host
 ```
 
@@ -64,8 +70,8 @@ Logic lives in [`src/lib/engine.ts`](src/lib/engine.ts) (pure functions); number
 
 ## Roadmap ideas
 
-- Pump-model-specific instructions (where to find TDD, how to set temp basal: Omnipod 5, t:slim, 780G, YpsoPump).
-- PWA install + offline + reminder notifications for the next check.
+- Pump steps for manual mode / non-auto pumps (where to find TDD, temp basal menus for DASH, etc.).
+- Push notifications for the next check (needs a backend; calendar alarms cover it for now).
 - mg/dL support; translated versions.
 - Shared live log for the whole care group (parents, grandparents, school); a printable plan the team signs off.
 

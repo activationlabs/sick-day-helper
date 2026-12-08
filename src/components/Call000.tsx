@@ -44,7 +44,10 @@ export function Call000({ className, size }: { className?: string; size?: Compon
               <Construction className="size-6" />
             </div>
             <DialogTitle>Demo only</DialogTitle>
-            <DialogDescription>This prototype doesn’t make calls. In a real emergency, dial 000.</DialogDescription>
+            <DialogDescription>
+              In the live app this button calls 000 straight away. This demo doesn’t make calls. In a real emergency,
+              dial 000.
+            </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button className="w-full" onClick={() => setOpen(false)}>

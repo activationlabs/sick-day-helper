@@ -7,6 +7,11 @@ import { installErrorTracking } from './lib/analytics.ts'
 
 installErrorTracking()
 
+// Offline support (production only; sandboxed previews refuse service workers, which is fine).
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {})
+}
+
 // Light/dark: a host-set data-theme ("light" | "dark") wins, otherwise follow the device.
 const root = document.documentElement
 const dark = window.matchMedia('(prefers-color-scheme: dark)')

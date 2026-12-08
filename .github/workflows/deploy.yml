@@ -29,6 +29,8 @@ jobs:
         env:
           VITE_POSTHOG_KEY: ${{ vars.POSTHOG_KEY }}
           VITE_POSTHOG_HOST: ${{ vars.POSTHOG_HOST }}
+          # set the repo variable DEMO_MODE=false to make Call 000 really dial
+          VITE_DEMO_MODE: ${{ vars.DEMO_MODE }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

@@ -1,4 +1,5 @@
 import { RED_FLAGS, THRESHOLDS } from './guidelines';
+import { pumpGuide } from './pumps';
 import type {
   Action,
   Assessment,
@@ -72,6 +73,7 @@ export function assess(input: CheckInput, profile: Profile, plan: PlanSettings):
   const gb = glucoseBand(input.glucose);
   const pump = profile.method === 'pump';
   const keepBasal = pump ? KEEP_BASAL_PUMP : KEEP_BASAL_MDI;
+  const guide = pumpGuide(profile); // auto-mode pump steps (NDSS Appendix 3), or null
   const warnings: string[] = [];
   const flow: FlowStep[] = [];
 
@@ -152,7 +154,7 @@ export function assess(input: CheckInput, profile: Profile, plan: PlanSettings):
   flow.push({ id: 'ketones', question: 'Ketones (mmol/L or urine)?', options: KETONE_OPTIONS, chosen: kb });
   flow.push({ id: 'glucose', question: 'Glucose (mmol/L)?', options: GLUCOSE_OPTIONS, chosen: gb });
 
-  const hypoCarbs = pump && profile.hybridClosedLoop ? '5–10 g' : '15 g';
+  const hypoCarbs = guide ? guide.hypoCarbs : '15 g';
 
   // ---------- HYPO (any ketone level) ----------
   if (gb === 'hypo') {
@@ -191,6 +193,7 @@ export function assess(input: CheckInput, profile: Profile, plan: PlanSettings):
               { icon: 'phone', text: 'Call your diabetes team for advice' },
             ] as Action[])
           : []),
+        ...(guide && kb === 'none' ? [guide.stayingLow] : []),
         { icon: 'insulin', text: 'Don’t stop basal insulin', detail: 'If lows keep happening, ask your team about reducing it.' },
       ],
       dose: null,
@@ -222,7 +225,9 @@ export function assess(input: CheckInput, profile: Profile, plan: PlanSettings):
           { icon: 'clock', text: 'Check glucose and ketones every 4 hours' },
         ];
     if (gb === 'high') {
-      actions.push({ icon: 'eye', text: 'Still above 13 after 2–4 hours?', detail: 'Check ketones more often.' });
+      actions.push(
+        guide ? guide.highNoKetones : { icon: 'eye', text: 'Still above 13 after 2–4 hours?', detail: 'Check ketones more often.' },
+      );
     }
     actions.push(FLUIDS, { icon: 'food', text: 'Keep eating and drinking if possible' });
     return {
@@ -300,6 +305,7 @@ export function assess(input: CheckInput, profile: Profile, plan: PlanSettings):
     : `${pct[0]}–${pct[1]}% of TDD`;
   const pctText = `${pct[0]}–${pct[1]}% of TDD`;
 
+  const tempBasal = (t: string) => (guide?.tempBasalPath ? `${t} (${guide.tempBasalPath})` : t);
   const basalIncrease = pump
     ? kb === 'small'
       ? gb === 'high'
@@ -318,6 +324,7 @@ export function assess(input: CheckInput, profile: Profile, plan: PlanSettings):
     ? [
         { icon: 'insulin', text: `Give ${units} by pen`, detail: 'Not the pump: it may be the problem.' },
         { icon: 'change', text: pump && profile.pumpModel.startsWith('Omnipod') ? 'Change the pod' : 'Change infusion set and insulin cartridge' },
+        ...(guide ? [guide.ketones(kb)] : []), // NDSS order: pen dose, change set, then turn off the automation
         { icon: 'clock', text: 'Check glucose and ketones every 2 hours' },
         {
           icon: 'repeat',
@@ -325,9 +332,10 @@ export function assess(input: CheckInput, profile: Profile, plan: PlanSettings):
           detail: `Give ${pctText} through the pump, entering the units yourself.`,
         },
         basalIncrease
-          ? { icon: 'basal', text: 'Glucose still high?', detail: `${basalIncrease} until ketones are below 0.6.` }
+          ? { icon: 'basal', text: 'Glucose still high?', detail: `${tempBasal(basalIncrease)} until ketones are below 0.6.` }
           : KEEP_BASAL_PUMP,
         { icon: 'food', text: 'Bolus for food and drinks as usual' },
+        ...(guide ? [guide.backOn(kb)] : []),
         FLUIDS,
       ]
     : [

@@ -119,7 +119,7 @@ export default function App() {
       <main className="mx-auto flex max-w-xl flex-col gap-3 px-4 pt-4 pb-28">
         {tab === 'check' && (
           <>
-            <NextCheck log={log} />
+            <NextCheck log={log} name={profile.childName} />
             <Check
               key={checkKey}
               profile={profile}

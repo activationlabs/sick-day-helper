@@ -43,6 +43,7 @@ export const DEFAULT_PROFILE: Profile = {
   teamPhone: '',
   pumpModel: '',
   carerEmail: '',
+  carerPhone: '',
 };
 
 export const RED_FLAGS: { id: RedFlag; icon: string; short: string; hint?: string }[] = [
@@ -66,8 +67,11 @@ export const PUMP_MODELS = [
 ];
 
 
-/** Prototype: emergency call buttons only show a notice instead of dialling. */
-export const DEMO_MODE = true;
+/**
+ * Demo: "Call 000" shows a notice instead of dialling. On by default; a build with
+ * VITE_DEMO_MODE=false makes the button a real tel:000 link (the phone still asks before calling).
+ */
+export const DEMO_MODE = import.meta.env.VITE_DEMO_MODE !== 'false';
 
 /** Public address, included in shared logs so a carer can open the guide. */
 export const APP_URL = 'https://sickday-beta.activationlabs.au';

@@ -105,10 +105,51 @@ describe('assess', () => {
     expect(a.dose).toBeNull();
     expect(a.title).toMatch(/carbs/);
   });
-  it('hypo → treat, 15 min recheck; HCL uses 5–10 g', () => {
+  it('hypo → treat, 15 min recheck; auto mode uses NDSS carb amounts', () => {
     const a = assess({ ...base, glucose: 3.2 }, { ...pump, hybridClosedLoop: true }, DEFAULT_PLAN);
     expect(a.recheckMinutes).toBe(15);
-    expect(a.actions[0].text).toMatch(/5–10 g/);
+    expect(a.actions[0].text).toMatch(/8–10 g/);
+    const ypso = assess({ ...base, glucose: 3.2 }, { ...pump, hybridClosedLoop: true, pumpModel: 'Ypsomed mylife YpsoPump' }, DEFAULT_PLAN);
+    expect(ypso.actions[0].text).toMatch(/5–10 g/);
+    expect(assess({ ...base, glucose: 3.2 }, pump, DEFAULT_PLAN).actions[0].text).toMatch(/15 g/);
+  });
+
+  describe('pump-specific steps in auto mode (NDSS Appendix 3)', () => {
+    const k = (v: number, g = 15) => ({ ...base, glucose: g, ketones: { kind: 'blood' as const, value: v } });
+    const hcl = (pumpModel: string) => ({ ...pump, hybridClosedLoop: true, pumpModel });
+
+    it('Omnipod 5: switch to Manual Mode, temp basal menu, back to Automated Mode', () => {
+      const t = txt(assess(k(1.0), hcl('Omnipod 5'), DEFAULT_PLAN));
+      expect(t).toContain('Switch to Manual Mode');
+      expect(t).toContain('Menu > Temp Basal');
+      expect(t).toContain('Back to Automated Mode when ketones are below 0.6');
+      expect(t).toContain('Change the pod');
+      const order = assess(k(1.0), hcl('Omnipod 5'), DEFAULT_PLAN).actions.map((a) => a.text);
+      expect(order.indexOf('Switch to Manual Mode')).toBe(order.indexOf('Change the pod') + 1);
+    });
+    it('780G: turn off SmartGuard', () => {
+      const t = txt(assess(k(2.0), hcl('Medtronic MiniMed 780G'), DEFAULT_PLAN));
+      expect(t).toContain('Turn off SmartGuard');
+      expect(t).toContain('Home Screen > Insulin > Basal > Temp Basal');
+    });
+    it('t:slim X2: sick day profile or Control-IQ off', () => {
+      expect(txt(assess(k(1.0), hcl('Tandem t:slim X2'), DEFAULT_PLAN))).toContain('sick day profile or turn off Control-IQ');
+    });
+    it('Ypsopump: Boost for small ketones, Auto Mode off for large', () => {
+      expect(txt(assess(k(1.0), hcl('Ypsomed mylife YpsoPump'), DEFAULT_PLAN))).toContain('Turn on Boost');
+      const large = txt(assess(k(2.0), hcl('Ypsomed mylife YpsoPump'), DEFAULT_PLAN));
+      expect(large).toContain('Turn off Auto Mode');
+      expect(large).toContain('below 1.5');
+    });
+    it('no ketones but high: pump-specific “above 13 for 2+ hours” step', () => {
+      expect(txt(assess(k(0.2), hcl('Omnipod 5'), DEFAULT_PLAN))).toContain('switch to Manual Mode and set temp basal 130–150%');
+    });
+    it('staying low: pump-specific step', () => {
+      expect(txt(assess(k(0.2, 3.5), hcl('Medtronic MiniMed 780G'), DEFAULT_PLAN))).toContain('Temp Target');
+    });
+    it('not in auto mode: no auto-mode steps', () => {
+      expect(txt(assess(k(1.0), { ...pump, pumpModel: 'Omnipod 5' }, DEFAULT_PLAN))).not.toContain('Manual Mode');
+    });
   });
   it('still hypo after 2 treatments → emergency', () => {
     expect(assess({ ...base, glucose: 3.2, hypoTreatmentsGiven: 2 }, pump, DEFAULT_PLAN).severity).toBe('emergency');

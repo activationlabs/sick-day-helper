@@ -120,4 +120,5 @@ export const mailtoHref = (to: string, subject: string, body: string) =>
     .join(',')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body.replace(/\n/g, '\r\n'))}`;
 
 /** Opens the messages app with the body filled in ("?&body=" works on both iOS and Android). */
-export const smsHref = (body: string) => `sms:?&body=${encodeURIComponent(body)}`;
+export const smsHref = (to: string, body: string) =>
+  `sms:${to.replace(/[^\d+]/g, '')}?&body=${encodeURIComponent(body)}`;

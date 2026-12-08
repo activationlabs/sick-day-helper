@@ -293,10 +293,36 @@ test.describe('glucose and ketones', () => {
     await expect(main(page)).toContainText('Change the pod');
   });
 
-  test('auto mode pump → 5–10 g for a hypo', async ({ page }) => {
+  test('auto mode Omnipod 5 → 8–10 g for a hypo, Activity if staying low', async ({ page }) => {
     await start(page, { hybridClosedLoop: true });
     await runCheck(page, '3.1', '0.1');
-    await expect(main(page)).toContainText('Give 5–10 g of fast sugar');
+    await expect(main(page)).toContainText('Give 8–10 g of fast sugar');
+    await expect(main(page)).toContainText('Staying low? Turn on Activity');
+  });
+
+  test('auto mode Omnipod 5 with ketones → Manual Mode steps with menu paths', async ({ page }) => {
+    await start(page, { hybridClosedLoop: true });
+    await runCheck(page, '16', '1.0');
+    await expect(main(page)).toContainText('Switch to Manual Mode');
+    await expect(main(page)).toContainText('Home Screen > Switch Mode > Manual Mode');
+    await expect(main(page)).toContainText('Menu > Temp Basal');
+    await expect(main(page)).toContainText('Back to Automated Mode when ketones are below 0.6');
+  });
+
+  test('auto mode 780G with ketones → turn off SmartGuard', async ({ page }) => {
+    await start(page, { hybridClosedLoop: true, pumpModel: 'Medtronic MiniMed 780G' });
+    await runCheck(page, '16', '2.0');
+    await expect(main(page)).toContainText('Turn off SmartGuard');
+    await expect(main(page)).toContainText('Change infusion set and insulin cartridge');
+  });
+
+  test('Omnipod DASH has no Auto mode switch', async ({ page }) => {
+    await start(page, { pumpModel: 'Omnipod DASH' });
+    await page.getByRole('button', { name: 'Setup' }).click();
+    await expect(page.getByRole('switch', { name: 'Auto mode' })).toHaveCount(0);
+    await page.getByRole('combobox').click();
+    await page.getByRole('option', { name: 'Omnipod 5' }).click();
+    await expect(page.getByRole('switch', { name: 'Auto mode' })).toBeVisible();
   });
 
   test('2 extra doses already given, ketones high, BG high → hospital', async ({ page }) => {
@@ -438,6 +464,37 @@ test.describe('log', () => {
     expect(text).toContain('Diabetes team: 03 9000 0000');
     expect(text).toContain('Sent from Sick Day Helper: https://sickday-beta.activationlabs.au');
     expect(text).not.toContain('guide only');
+  });
+
+  test('carer mobile from Setup is filled in as the SMS recipient', async ({ page }) => {
+    await start(page);
+    await page.getByRole('button', { name: 'Setup' }).click();
+    await page.getByLabel('Carer mobile').fill('0400 111 222');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await runCheck(page, '9', '0.2');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByRole('link', { name: 'Text' })).toHaveAttribute('href', /^sms:0400111222\?&body=/);
+  });
+
+  test('“Remind me” adds a calendar alarm at the next check time', async ({ page }) => {
+    await start(page);
+    await runCheck(page, '9', '0.2');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await page.getByRole('button', { name: 'Remind me' }).click();
+    const google = await page.getByRole('link', { name: 'Google Calendar' }).getAttribute('href');
+    expect(google).toContain('calendar.google.com');
+    expect(google).toContain('text=Sick%20day%20check%3A%20Sam');
+    expect(google).toMatch(/dates=\d{8}T\d{6}Z\/\d{8}T\d{6}Z/);
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Phone calendar' }).click(),
+    ]);
+    expect(download.suggestedFilename()).toBe('sick-day-check.ics');
+    const ics = await (await import('node:fs/promises')).readFile((await download.path())!, 'utf8');
+    expect(ics).toContain('SUMMARY:Sick day check: Sam');
+    expect(ics).toContain('BEGIN:VALARM');
+    expect(ics).toContain('TRIGGER:PT0M');
+    await expect(page.getByRole('button', { name: 'Added' })).toBeVisible();
   });
 
   test('carer email from Setup is filled in as the recipient', async ({ page }) => {
@@ -676,5 +733,38 @@ test.describe('analytics', () => {
     await page.reload();
     await page.waitForTimeout(300);
     expect(events(page).length).toBe(before);
+  });
+});
+
+/* ---------------- install & offline ---------------- */
+
+test.describe('install & offline', () => {
+  test('manifest, icons and a service worker are in place', async ({ page }) => {
+    await start(page);
+    const manifest = await page.locator('link[rel=manifest]').getAttribute('href');
+    const res = await page.request.get(new URL(manifest!, page.url()).href);
+    const json = await res.json();
+    expect(json.name).toBe('Sick Day Helper');
+    expect(json.icons.length).toBeGreaterThanOrEqual(3);
+    expect(await page.evaluate(async () => !!(await navigator.serviceWorker.ready).active)).toBe(true);
+  });
+
+  test('opens offline after the first visit', async ({ page, context }) => {
+    await start(page);
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.ready;
+    });
+    await page.reload(); // now controlled by the service worker, assets cached
+    await expect(page.getByText('Any danger signs?')).toBeVisible();
+    await context.setOffline(true);
+    await page.reload();
+    await expect(page.getByText('Any danger signs?')).toBeVisible();
+    await context.setOffline(false);
+  });
+
+  test('Setup shows how to add the app to the home screen', async ({ page }) => {
+    await start(page);
+    await page.getByRole('button', { name: 'Setup' }).click();
+    await expect(page.getByText('Add to home screen', { exact: true })).toBeVisible();
   });
 });
