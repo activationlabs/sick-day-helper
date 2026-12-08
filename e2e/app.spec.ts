@@ -132,7 +132,7 @@ test.describe('onboarding and setup', () => {
   test('setup persists after reload', async ({ page }) => {
     await start(page);
     await page.getByRole('button', { name: 'Setup' }).click();
-    await page.getByPlaceholder('Optional').fill('Mia');
+    await page.getByLabel('Patient name').fill('Mia');
     await page.reload();
     await expect(page.locator('header')).toContainText('Mia');
   });

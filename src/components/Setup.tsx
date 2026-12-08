@@ -76,18 +76,10 @@ export function Setup({ profile: p, setProfile, plan, setPlan, onDone }: Props) 
     <div className="flex flex-col gap-3">
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">Patient</CardTitle>
+          <CardTitle className="text-lg">Insulin</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-4">
-          <Field label="Patient name">
-            <Input
-              className="h-11"
-              value={p.childName}
-              onChange={(e) => set({ childName: e.target.value })}
-              placeholder="Optional"
-            />
-          </Field>
-          <Field label="Insulin">
+          <Field label="How is insulin given?">
             <Segmented
               value={p.method}
               onChange={(method) => set({ method })}
@@ -117,8 +109,7 @@ export function Setup({ profile: p, setProfile, plan, setPlan, onDone }: Props) 
                 <div className="flex items-center gap-1">
                   <Label htmlFor="hcl">Auto mode</Label>
                   <HelpTip>
-                    Hybrid closed-loop (e.g. SmartGuard, Control-IQ, Omnipod 5 Automated). These pumps often need less
-                    sugar to treat a hypo (~5–10 g).
+                    Hybrid closed-loop (e.g. SmartGuard, Control-IQ, Omnipod 5 Automated).
                   </HelpTip>
                 </div>
                 <Switch id="hcl" checked={p.hybridClosedLoop} onCheckedChange={(v) => set({ hybridClosedLoop: v })} />
@@ -236,6 +227,16 @@ export function Setup({ profile: p, setProfile, plan, setPlan, onDone }: Props) 
             onChange={(e) => set({ teamPhone: e.target.value })}
             placeholder="Phone (after-hours)"
           />
+        </CardContent>
+      </Card>
+
+      <div className="mt-2 px-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">Optional</div>
+
+      <Card>
+        <CardContent>
+          <Field label="Patient name">
+            <Input className="h-11" aria-label="Patient name" value={p.childName} onChange={(e) => set({ childName: e.target.value })} />
+          </Field>
         </CardContent>
       </Card>
 
