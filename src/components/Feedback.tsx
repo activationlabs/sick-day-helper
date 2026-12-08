@@ -33,8 +33,8 @@ type Phase = 'closed' | 'capturing' | 'open' | 'sending' | 'sent' | 'closing';
 const lengthBand = (n: number) => (n === 0 ? '0' : n < 50 ? '<50' : n < 200 ? '<200' : '200+');
 
 /**
- * Always-there "Feedback" bookmark on the right edge. Tap: the screen is captured (shutter flash), the shot
- * shrinks into a sheet where the user adds a note, then it's sent to the team. Drag the bookmark up or down
+ * Always-there "Feedback" tab on the right edge. Tap: the screen is captured quietly (no flash), the sheet
+ * slides up with the shot as a small thumbnail next to the note, then it's sent to the team. Drag the bookmark up or down
  * to move it out of the way.
  */
 export function Feedback({ screen }: { screen: string }) {
@@ -51,10 +51,6 @@ function FeedbackBookmark({ screen }: { screen: string }) {
   const [error, setError] = useState(false);
   const [done, setDone] = useState(false);
   const [preview, setPreview] = useState(false);
-  const [flash, setFlash] = useState(false);
-  const [fly, setFly] = useState<'start' | 'go' | null>(null);
-  const [flyTo, setFlyTo] = useState<DOMRect | null>(null);
-  const thumbRef = useRef<HTMLButtonElement>(null);
 
   // bookmark position (fraction of the screen height), draggable
   const [tabY, setTabY] = useState(() => {
@@ -85,30 +81,13 @@ function FeedbackBookmark({ screen }: { screen: string }) {
     if (phase !== 'closed') return;
     setPhase('capturing');
     track('feedback_opened', { screen });
-    setFlash(true);
-    navigator.vibrate?.(8);
     const img = await captureScreen();
     setShot(img);
     setKeepShot(Boolean(img));
     setError(false);
     setDone(false);
-    setFly(img ? 'start' : null);
     setPhase('open');
   }, [phase, screen]);
-
-  // The captured image flies from full screen into the thumbnail once the sheet has slid up.
-  const onSheetIn = (e: React.AnimationEvent) => {
-    if (e.target !== e.currentTarget || fly !== 'start' || !thumbRef.current) return; // chips animate too
-    setFlyTo(thumbRef.current.getBoundingClientRect());
-    requestAnimationFrame(() => setFly('go'));
-  };
-
-  // Never leave the shot mid-air if an animation/transition event is missed (busy device, reduced motion).
-  useEffect(() => {
-    if (!fly) return;
-    const t = setTimeout(() => setFly(null), fly === 'start' ? 1200 : 800);
-    return () => clearTimeout(t);
-  }, [fly]);
 
   const close = useCallback(() => {
     if (phase === 'closed' || phase === 'closing') return;
@@ -116,8 +95,6 @@ function FeedbackBookmark({ screen }: { screen: string }) {
     setPhase('closing');
     setTimeout(() => {
       setPhase('closed');
-      setFly(null);
-      setFlyTo(null);
     }, 260);
   }, [phase]);
 
@@ -146,8 +123,6 @@ function FeedbackBookmark({ screen }: { screen: string }) {
         setTimeout(() => {
           setPhase((p) => (p === 'closing' ? 'closed' : p));
           setShot(null);
-          setFly(null);
-          setFlyTo(null);
         }, 260);
       }, 2200);
     } catch {
@@ -180,18 +155,6 @@ function FeedbackBookmark({ screen }: { screen: string }) {
     else start();
   };
 
-  const flyStyle = (): CSSProperties => {
-    if (fly === 'go' && flyTo) {
-      const s = flyTo.width / innerWidth;
-      return {
-        transform: `translate(${flyTo.left}px, ${flyTo.top}px) scale(${s}) rotate(-3deg)`,
-        borderRadius: 12 / s,
-        transition: 'transform 520ms cubic-bezier(.2,.9,.25,1.05), border-radius 520ms ease',
-      };
-    }
-    return { transform: 'translate(0,0) scale(0.92)', borderRadius: 28, transition: 'transform 260ms cubic-bezier(.2,.9,.3,1), border-radius 260ms' };
-  };
-
   return (
     <div data-no-screenshot>
       {/* the bookmark */}
@@ -205,18 +168,17 @@ function FeedbackBookmark({ screen }: { screen: string }) {
         onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), start())}
         style={{ top: `${tabY * 100}%`, height: TAB_H, touchAction: 'none' }}
         className={cn(
-          'feedback-tab fixed right-0 z-30 flex w-9 flex-col items-center justify-center gap-1.5 bg-violet-600 pl-1 text-white shadow-lg shadow-violet-900/25 outline-none focus-visible:ring-3 focus-visible:ring-violet-300 dark:bg-violet-500',
-          open ? 'translate-x-full opacity-0' : 'translate-x-1.5 hover:translate-x-0 active:translate-x-0',
+          'feedback-tab fixed right-0 z-30 flex w-10 flex-col items-center justify-center gap-2 rounded-l-2xl pr-0.5 text-white outline-none focus-visible:ring-3 focus-visible:ring-violet-300',
+          open ? 'translate-x-full opacity-0' : 'translate-x-1 hover:translate-x-0 active:translate-x-0',
           dragging ? 'scale-105 cursor-grabbing transition-none' : 'transition-[translate,opacity,scale] duration-300 ease-out',
           hello && !open && 'feedback-tab-hello',
         )}
       >
-        <MessageSquareHeart className="size-4 shrink-0" />
-        <span className="text-[11px] font-semibold tracking-wide [writing-mode:vertical-rl] rotate-180">Feedback</span>
+        <span className="grid size-6 shrink-0 place-items-center rounded-full bg-white/18 ring-1 ring-white/25">
+          <MessageSquareHeart className="size-3.5" />
+        </span>
+        <span className="text-[11px] font-semibold tracking-wide [writing-mode:vertical-rl] rotate-180 [text-shadow:0_1px_1px_rgb(46_16_101/0.35)]">Feedback</span>
       </button>
-
-      {/* shutter flash */}
-      {flash && <div className="feedback-flash pointer-events-none fixed inset-0 z-[60] bg-white" onAnimationEnd={() => setFlash(false)} />}
 
       {open && (
         <>
@@ -228,23 +190,11 @@ function FeedbackBookmark({ screen }: { screen: string }) {
             onClick={close}
           />
 
-          {/* the screenshot flying into the sheet */}
-          {shot && fly && (
-            <img
-              src={shot}
-              alt=""
-              aria-hidden
-              className="pointer-events-none fixed top-0 left-0 z-[55] w-screen origin-top-left shadow-2xl ring-1 ring-black/10"
-              style={flyStyle()}
-              onTransitionEnd={(e) => e.propertyName === 'transform' && fly === 'go' && setFly(null)}
-            />
-          )}
 
           <div
             role="dialog"
             aria-modal="true"
             aria-label="Send feedback"
-            onAnimationEnd={onSheetIn}
             className={cn(
               'fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[88svh] max-w-xl flex-col rounded-t-3xl bg-background shadow-2xl',
               phase === 'closing' ? 'feedback-sheet-out' : 'feedback-sheet-in',
@@ -306,14 +256,12 @@ function FeedbackBookmark({ screen }: { screen: string }) {
                   {shot && (
                     <div className="relative w-[4.5rem] shrink-0 self-start pt-1">
                       <button
-                        ref={thumbRef}
                         type="button"
                         aria-label={keepShot ? 'View screenshot' : 'Add the screenshot back'}
                         onClick={() => (keepShot ? setPreview(true) : setKeepShot(true))}
                         className={cn(
-                          'block w-full -rotate-3 overflow-hidden rounded-xl bg-muted shadow-md ring-1 ring-black/10 transition-[scale,rotate,filter] duration-300',
-                          fly ? 'opacity-0' : 'feedback-thumb-land',
-                          !keepShot && 'scale-90 rotate-0 opacity-40 grayscale transition-[scale,rotate,filter,opacity]',
+                          'feedback-thumb-in block w-full overflow-hidden rounded-xl bg-muted shadow-sm ring-1 ring-black/10 transition-[scale,filter] duration-300',
+                          !keepShot && 'scale-90 opacity-40 grayscale transition-[scale,filter,opacity]',
                         )}
                         style={{ aspectRatio: `${innerWidth} / ${innerHeight}` }}
                       >
@@ -324,11 +272,12 @@ function FeedbackBookmark({ screen }: { screen: string }) {
                           </span>
                         )}
                       </button>
-                      {keepShot && !fly && (
+                      {keepShot && (
                         <button
                           type="button"
                           aria-label="Remove screenshot"
                           onClick={() => setKeepShot(false)}
+                          style={{ animationDelay: '480ms' }}
                           className="feedback-pop absolute -top-1 -right-2 grid size-6 place-items-center rounded-full bg-foreground text-background shadow ring-2 ring-background transition-transform active:scale-90"
                         >
                           <X className="size-3.5" />

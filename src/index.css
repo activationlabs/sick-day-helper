@@ -159,20 +159,20 @@
 
 /* ---------------- feedback ---------------- */
 .feedback-tab {
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 7px 50%); /* bookmark notch */
-  border-radius: 10px 0 0 10px;
+  /* a raised tab, not a flat ribbon: lit from the top-left, soft layered shadow onto the page */
+  background: linear-gradient(160deg, var(--color-violet-500), var(--color-violet-700));
+  box-shadow:
+    inset 1px 1px 0 rgb(255 255 255 / .28),
+    inset 0 -2px 4px rgb(46 16 101 / .25),
+    -1px 1px 2px rgb(46 16 101 / .18),
+    -6px 8px 20px -6px rgb(76 29 149 / .45);
 }
+.dark .feedback-tab { background: linear-gradient(160deg, var(--color-violet-400), var(--color-violet-600)); }
 .feedback-tab-hello { animation: feedback-hello 1.6s cubic-bezier(.3, 1.4, .5, 1) 1.2s 2; }
 @keyframes feedback-hello {
   0%, 100% { translate: 6px 0; }
   30% { translate: -6px 0; }
   55% { translate: 2px 0; }
-}
-.feedback-flash { animation: feedback-flash 380ms ease-out forwards; }
-@keyframes feedback-flash {
-  0% { opacity: 0; }
-  15% { opacity: .85; }
-  100% { opacity: 0; }
 }
 .feedback-sheet-in { animation: feedback-sheet-in 420ms cubic-bezier(.2, .9, .25, 1) both; }
 .feedback-sheet-out { animation: feedback-sheet-out 240ms cubic-bezier(.4, 0, 1, 1) both; }
@@ -181,8 +181,8 @@
 .feedback-chip { animation: feedback-rise 360ms cubic-bezier(.2, .9, .3, 1.2) both; }
 .feedback-rise { animation: feedback-rise 420ms cubic-bezier(.2, .9, .3, 1) both; }
 @keyframes feedback-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-.feedback-thumb-land { animation: feedback-land 420ms cubic-bezier(.3, 1.6, .5, 1); }
-@keyframes feedback-land { 0% { rotate: -3deg; scale: 1; } 40% { rotate: 2deg; scale: 1.06; } 100% { rotate: 0deg; scale: 1; } }
+.feedback-thumb-in { animation: feedback-thumb-in 360ms 240ms ease-out both; }
+@keyframes feedback-thumb-in { from { opacity: 0; scale: .96; } to { opacity: 1; scale: 1; } }
 .feedback-pop { animation: feedback-pop 300ms cubic-bezier(.3, 1.8, .5, 1) both; }
 @keyframes feedback-pop { from { transform: scale(0); } to { transform: scale(1); } }
 .feedback-shake { animation: feedback-shake 400ms ease-in-out; }
