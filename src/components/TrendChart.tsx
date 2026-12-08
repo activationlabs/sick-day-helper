@@ -19,7 +19,7 @@ export interface TrendPoint {
 
 /** Build the episode: checks in the last 24 h (oldest first), plus the current unsaved reading. */
 export function episodePoints(log: LogEntry[], current?: Omit<TrendPoint, 't' | 'dose'>): TrendPoint[] {
-  const since = Date.now() - 24 * 3600_000;
+  const since = Date.now() - HISTORY_MS;
   const pts: TrendPoint[] = log
     .filter((e) => new Date(e.time).getTime() >= since)
     .map((e) => ({
@@ -35,6 +35,13 @@ export function episodePoints(log: LogEntry[], current?: Omit<TrendPoint, 't' | 
 
 /** True if there is at least one glucose or blood ketone value to draw. */
 export const hasReadings = (pts: TrendPoint[]) => pts.some((p) => p.glucose !== null || p.ketones !== null);
+
+/** "6 AM", "12 PM", "6 PM"; midnight shows the day ("Tue"). Ticks fall on local 6-hour marks. */
+function tickLabel(t: number) {
+  const d = new Date(t);
+  if (d.getHours() === 0) return d.toLocaleDateString(undefined, { weekday: 'short' });
+  return d.toLocaleTimeString(undefined, { hour: 'numeric' });
+}
 
 const hhmm = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 
@@ -53,12 +60,15 @@ function useWidth<T extends HTMLElement>() {
 
 const M = { l: 30, r: 34, t: 10, b: 22 }; // fixed y-axis gutters (left: scale, right: threshold labels)
 const PAD = { l: 10, r: 28 }; // inside the scrolling plot, so end markers and dose labels aren't clipped
-/** Each check gets the same step, left to right, like a logbook. Past the width, the plot scrolls. */
-const STEP = 72;
-const LABEL_GAP = 58; // px between time labels
+/** The visible width always shows 36 hours. Older checks scroll off to the left. */
+export const WINDOW_MS = 36 * 3600_000;
+/** How far back the chart reaches (a long illness can run for days). */
+export const HISTORY_MS = 7 * 24 * 3600_000;
 
 interface Scale {
-  x: (i: number) => number; // by check index
+  x: (i: number) => number; // x of check i
+  xt: (t: number) => number; // x of a time
+  ticks: number[]; // label times
   plotW: number; // full (scrollable) plot width
 }
 
@@ -108,11 +118,14 @@ function Panel({
   const last = series.at(-1);
   const act = active !== null ? series.find((d) => d.i === active) : undefined;
 
-  // Time labels: always the newest, then older ones right-to-left where there is room.
-  const labelled: number[] = [];
+  // Dose labels: newest first, skipping any that would run into one already placed (the marker still shows).
+  const doseLabelled = new Set<number>();
+  let placedX = Infinity;
   for (let i = pts.length - 1; i >= 0; i--) {
-    const px = x(i);
-    if (!labelled.length || x(labelled.at(-1)!) - px >= LABEL_GAP) labelled.push(i);
+    if (pts[i].dose && placedX - x(i) >= 34) {
+      doseLabelled.add(i);
+      placedX = x(i);
+    }
   }
 
   // nearest point by x for tap / hover
@@ -209,25 +222,27 @@ function Panel({
                         d={`M${x(i) - 5},${plotB + 16} L${x(i) + 5},${plotB + 16} L${x(i)},${plotB + 8} Z`}
                         className="fill-violet-600 dark:fill-violet-400"
                       />
-                      <text
+                      {doseLabelled.has(i) && <text
                         x={x(i) > plotW - 36 ? x(i) - 8 : x(i) + 8}
                         y={plotB + 16}
                         textAnchor={x(i) > plotW - 36 ? 'end' : 'start'}
                         className="fill-muted-foreground text-[11px]"
                       >
                         {p.dose}u
-                      </text>
+                      </text>}
                     </g>
                   ),
               )}
 
-            {labelled.map((i) => {
-              const px = x(i);
-              const anchor = px < 24 ? 'start' : px > plotW - 24 ? 'end' : 'middle';
+            {scale.ticks.map((t) => {
+              const px = scale.xt(t);
               return (
-                <text key={`t${i}`} x={px} y={H - 4} textAnchor={anchor} className="fill-muted-foreground text-[11px]">
-                  {pts[i].now ? 'Now' : hhmm(pts[i].t)}
-                </text>
+                <g key={t}>
+                  <line x1={px} x2={px} y1={plotB} y2={plotB + 4} className="stroke-border" />
+                  <text x={px} y={H - 4} textAnchor="middle" className="fill-muted-foreground text-[11px]">
+                    {tickLabel(t)}
+                  </text>
+                </g>
               );
             })}
           </svg>
@@ -275,8 +290,9 @@ function Panel({
 
 /**
  * Glucose and ketones over the episode: two small charts sharing one time axis (never a dual axis).
- * Checks are plotted left to right at an even step, oldest first. When they run past the width the
- * plot scrolls sideways, opened at the right end so the newest is in view. Both charts scroll together.
+ * Time runs left to right from the first check; the visible width is always 36 hours. When the checks
+ * span more than that the plot scrolls sideways, opened at the right end so the newest is in view.
+ * Both charts scroll together.
  */
 export function TrendCharts({ pts }: { pts: TrendPoint[] }) {
   const [ref, w] = useWidth<HTMLDivElement>();
@@ -285,10 +301,22 @@ export function TrendCharts({ pts }: { pts: TrendPoint[] }) {
   const [moreLeft, setMoreLeft] = useState(false);
 
   const viewPlot = Math.max(w - M.l - M.r, 1);
-  const scale: Scale = {
-    x: (i) => PAD.l + i * STEP,
-    plotW: Math.max(PAD.l + Math.max(pts.length - 1, 0) * STEP + PAD.r, viewPlot),
-  };
+  const pxPerMs = Math.max(viewPlot - PAD.l - PAD.r, 1) / WINDOW_MS;
+  const t0 = pts[0]?.t ?? 0;
+  const tEnd = pts.at(-1)?.t ?? 0;
+  const xt = (t: number) => PAD.l + (t - t0) * pxPerMs;
+  const plotW = Math.max(xt(tEnd) + PAD.r, viewPlot);
+  const ticks: number[] = [];
+  const tMax = tEnd + 3600_000; // no labels over the empty future
+  // local 6-hour marks (midnight, 6 AM, noon, 6 PM), stepping by the clock so daylight saving is right
+  const d = new Date(t0);
+  d.setMinutes(0, 0, 0);
+  d.setHours(Math.ceil((d.getHours() + (t0 > d.getTime() ? 1 : 0)) / 6) * 6);
+  for (; d.getTime() <= tMax; d.setHours(d.getHours() + 6)) {
+    const px = xt(d.getTime());
+    if (px > 14 && px < plotW - 14) ticks.push(d.getTime());
+  }
+  const scale: Scale = { x: (i) => xt(pts[i].t), xt, ticks, plotW };
 
   // Open at the newest data (right end) whenever the data or width changes.
   const lastT = pts.at(-1)?.t;

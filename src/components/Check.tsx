@@ -488,7 +488,7 @@ export function Check({ profile, plan, log, onSave, onEditSetup }: Props) {
         <CardHeader>
           <div className="flex items-center gap-1">
             <CardTitle className="text-lg">Trend</CardTitle>
-            <HelpTip>Checks from the last 24 hours plus this one. Tap a point to see its value.</HelpTip>
+            <HelpTip>Checks from the last 7 days plus this one. The chart shows 36 hours at a time: swipe for earlier. Tap a point to see its value.</HelpTip>
           </div>
         </CardHeader>
         <CardContent>

@@ -615,6 +615,16 @@ test('host data-theme=dark switches to dark mode', async ({ page }) => {
 });
 
 test.describe('trend chart', () => {
+  test('36 hours fill the width exactly', async ({ page }) => {
+    const now = Date.now();
+    await start(page, {}, { 'sickday.log.v1': [entry(now, 0.001, 15, 1.1), entry(now, 36, 12, 0.4)] });
+    await page.getByRole('button', { name: 'Log' }).click();
+    const [c] = await chartState(page);
+    expect(c.scrollable).toBe(false);
+    expect(c.firstFromLeft).toBeLessThan(16);
+    expect(c.lastFromRight).toBeLessThan(40);
+  });
+
   test('first check → chart with one point, and the Log shows it after saving', async ({ page }) => {
     await start(page);
     await runCheck(page, '11', '0.7');
@@ -664,7 +674,7 @@ test.describe('trend chart', () => {
       }),
     );
 
-  test('few checks: plotted from the left at an even step, newest not pushed to the right edge', async ({ page }) => {
+  test('few checks: plotted by time from the left, newest not pushed to the right edge', async ({ page }) => {
     const now = Date.now();
     await start(page, {}, { 'sickday.log.v1': [entry(now, 2, 15, 1.1), entry(now, 4, 17, 1.6)] });
     await runCheck(page, '12', '0.8');
@@ -672,16 +682,17 @@ test.describe('trend chart', () => {
     for (const c of await chartState(page)) {
       expect(c.scrollable).toBe(false);
       expect(c.firstFromLeft).toBeLessThan(16); // oldest check at the left
-      expect(c.lastFromRight).toBeGreaterThan(60); // three checks don't stretch across the chart
-      expect(new Set(c.gaps).size).toBe(1); // even spacing
+      expect(c.lastFromRight).toBeGreaterThan(60); // 4 hours of checks use a small part of the 36 h window
+      expect(Math.max(...c.gaps) - Math.min(...c.gaps)).toBeLessThanOrEqual(2); // checks 2 h apart → equal gaps
       expect(c.newestVisible).toBe(true);
     }
     await expect(page.locator('.lucide-chevron-left')).toHaveCount(0);
   });
 
-  test('many checks: scrolls sideways, opens at the newest, both charts scroll together', async ({ page }) => {
+  test('more than 36 hours: scrolls sideways, opens at the newest, both charts scroll together', async ({ page }) => {
     const now = Date.now();
-    const log = Array.from({ length: 12 }, (_, i) => entry(now, 22 - i * 2 + 2, 14 + (i % 3), 0.7 + (i % 4) * 0.3)).reverse();
+    // 20 checks, 3 hours apart = 57 hours (newest first, like the real log)
+    const log = Array.from({ length: 20 }, (_, i) => entry(now, 1 + i * 3, 14 + (i % 3), 0.7 + (i % 4) * 0.3));
     await start(page, {}, { 'sickday.log.v1': log });
     await runCheck(page, '12', '0.8');
     await page.getByRole('img', { name: 'Glucose over time' }).scrollIntoViewIfNeeded();
@@ -721,9 +732,9 @@ test.describe('trend chart', () => {
     const g = page.getByRole('img', { name: 'Glucose over time' });
     await expect(g).toBeVisible();
     await expect(page.getByRole('img', { name: 'Blood ketones over time' })).toBeVisible();
-    await expect(g).toContainText('5u');
-    await expect(g).toContainText('3u');
-    await expect(g.locator('circle[r="4"]')).toHaveCount(2); // 30 h old entry is outside the 24 h window
+    await expect(g.locator('path[class*="fill-violet"]')).toHaveCount(2); // both doses marked
+    await expect(g).toContainText('3u'); // doses 2 h apart: only the newest is labelled, tap for the other
+    await expect(g.locator('circle[r="4"]')).toHaveCount(3); // the 30 h old check is within the 7-day history
     await expect(main(page)).toContainText('Now 11.2');
 
     // tap a point → value shown
