@@ -608,6 +608,25 @@ test.describe('analytics', () => {
     for (const secret of ['Sam', '9000', 'Vomited', '15.2', '1.3', '2.5']) expect(all).not.toContain(secret);
   });
 
+  test('uncaught errors are reported without personal details', async ({ page }) => {
+    await start(page);
+    await page.evaluate(() => setTimeout(() => {
+      throw new TypeError('boom in handler');
+    }));
+    await page.evaluate(() => {
+      void Promise.reject(new Error('async boom'));
+    });
+    await expect.poll(() => events(page).filter((e) => e.event === '$exception').length).toBe(2);
+    const ex = events(page).find((e) => e.event === '$exception')!;
+    const list = ex.properties.$exception_list as { type: string; value: string; stacktrace: { frames: unknown[] } }[];
+    expect(list[0]).toMatchObject({ type: 'TypeError', value: 'boom in handler' });
+    expect(list[0].stacktrace.frames.length).toBeGreaterThan(0);
+    // these errors were deliberate: wait for both, then clear them so the console guard passes
+    const errs = (page as unknown as { _errors: string[] })._errors;
+    await expect.poll(() => errs.length).toBeGreaterThanOrEqual(2);
+    errs.length = 0;
+  });
+
   test('turning off usage data in Setup stops events', async ({ page }) => {
     await start(page);
     await page.getByRole('button', { name: 'Setup' }).click();

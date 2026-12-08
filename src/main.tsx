@@ -2,6 +2,10 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
+import { ErrorBoundary } from './components/ErrorBoundary.tsx'
+import { installErrorTracking } from './lib/analytics.ts'
+
+installErrorTracking()
 
 // Light/dark: a host-set data-theme ("light" | "dark") wins, otherwise follow the device.
 const root = document.documentElement
@@ -16,6 +20,8 @@ new MutationObserver(applyTheme).observe(root, { attributes: true, attributeFilt
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <ErrorBoundary>
+      <App />
+    </ErrorBoundary>
   </StrictMode>,
 )

@@ -13,7 +13,7 @@ const HOST = (import.meta.env.VITE_POSTHOG_HOST as string | undefined) || 'https
 const DEVICE_KEY = 'sickday.device.v1';
 export const OPT_OUT_KEY = 'sickday.analytics-off.v1';
 
-type Props = Record<string, string | number | boolean | null | undefined>;
+type Props = Record<string, unknown>;
 
 function read(key: string) {
   try {
@@ -62,4 +62,66 @@ export function track(event: string, props: Props = {}) {
   }).catch(() => {
     /* offline or blocked: analytics must never affect the app */
   });
+}
+
+/* ---------------- error tracking ---------------- */
+
+export interface Frame {
+  function: string;
+  filename: string;
+  lineno: number;
+  colno: number;
+  platform: 'web:javascript';
+  in_app: boolean;
+}
+
+/** Parse a V8 ("at fn (file:1:2)") or Firefox/Safari ("fn@file:1:2") stack into PostHog frames. */
+export function parseStack(stack: string | undefined): Frame[] {
+  if (!stack) return [];
+  const frames: Frame[] = [];
+  for (const line of stack.split('\n')) {
+    const m =
+      line.match(/^\s*at (?:(.+?) \()?(.+?):(\d+):(\d+)\)?\s*$/) ?? line.match(/^\s*(.*?)@(.+?):(\d+):(\d+)\s*$/);
+    if (!m) continue;
+    const filename = m[2];
+    frames.push({
+      function: m[1] || '?',
+      filename,
+      lineno: Number(m[3]),
+      colno: Number(m[4]),
+      platform: 'web:javascript',
+      in_app: filename.startsWith(location.origin),
+    });
+  }
+  return frames.reverse(); // PostHog wants the crashing frame last
+}
+
+let sentErrors = 0;
+
+/** Report an error. Only the error type, message (trimmed) and code location are sent. */
+export function captureError(error: unknown, extra: { handled: boolean; source: string; screen?: string }) {
+  if (sentErrors >= 20) return; // don't flood on a crash loop
+  sentErrors++;
+  const err = error instanceof Error ? error : new Error(String(error));
+  track('$exception', {
+    $exception_level: 'error',
+    $exception_list: [
+      {
+        type: err.name || 'Error',
+        value: err.message.slice(0, 300),
+        mechanism: { handled: extra.handled, synthetic: !(error instanceof Error) },
+        stacktrace: { type: 'raw', frames: parseStack(err.stack) },
+      },
+    ],
+    source: extra.source,
+    screen: extra.screen,
+  });
+}
+
+/** Catch errors React doesn't see: event handlers, timers, promises. */
+export function installErrorTracking() {
+  window.addEventListener('error', (e) => captureError(e.error ?? e.message, { handled: false, source: 'window.onerror' }));
+  window.addEventListener('unhandledrejection', (e) =>
+    captureError(e.reason, { handled: false, source: 'unhandledrejection' }),
+  );
 }
