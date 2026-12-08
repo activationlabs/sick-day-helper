@@ -438,6 +438,52 @@ export function Check({ profile, plan, log, onSave, onEditSetup }: Props) {
 
       <Card>
         <CardHeader>
+          <CardTitle className="text-lg">Save to log</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-3">
+          {a.dose && (
+            <div className="grid gap-1.5">
+              <Label>Extra insulin given (u)</Label>
+              <div className="grid grid-cols-[1fr_auto_auto] gap-2">
+                <NumInput
+                  className="h-11"
+                  value={doseGiven}
+                  onValue={setDoseGiven}
+                  placeholder="0"
+                  aria-label="Extra insulin given"
+                />
+                {[...new Set([a.dose.unitsMin, a.dose.unitsMax])].map((u) => (
+                  <Button
+                    key={u}
+                    variant={Number(doseGiven) === u ? 'default' : 'outline'}
+                    className="h-11 min-w-14"
+                    onClick={() => setDoseGiven(String(u))}
+                  >
+                    {u} u
+                  </Button>
+                ))}
+              </div>
+            </div>
+          )}
+          <Input
+            className="h-11"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="Note (optional)"
+          />
+          <div className="grid grid-cols-[auto_1fr] gap-3">
+            <Button variant="outline" className="h-12 px-5" aria-label="Back" onClick={goBackFromResult}>
+              <ArrowLeft />
+            </Button>
+            <Button className="h-12 text-base" onClick={save}>
+              Save
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
           <div className="flex items-center gap-1">
             <CardTitle className="text-lg">Trend</CardTitle>
             <HelpTip>Checks from the last 24 hours plus this one. Tap a point to see its value.</HelpTip>
@@ -461,33 +507,6 @@ export function Check({ profile, plan, log, onSave, onEditSetup }: Props) {
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">Save to log</CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-3">
-          {a.dose && (
-            <div className="grid gap-1.5">
-              <Label>Extra insulin given (u)</Label>
-              <NumInput className="h-11" value={doseGiven} onValue={setDoseGiven} placeholder="0" />
-            </div>
-          )}
-          <Input
-            className="h-11"
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder="Note (optional)"
-          />
-          <div className="grid grid-cols-[auto_1fr] gap-3">
-            <Button variant="outline" className="h-12 px-5" aria-label="Back" onClick={goBackFromResult}>
-              <ArrowLeft />
-            </Button>
-            <Button className="h-12 text-base" onClick={save}>
-              Save
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
     </div>
   );
 }

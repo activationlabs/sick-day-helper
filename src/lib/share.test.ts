@@ -31,7 +31,7 @@ describe('shareText', () => {
     );
     expect(t.split('\n')[0]).toBe('Sick day update: Mia');
     expect(t).toContain('insulin pens / injections');
-    expect(t).toContain('Result: Ketones: give extra insulin');
+    expect(t).toContain('Action needed – Ketones: give extra insulin');
     expect(t).toContain('Glucose: 15.2 mmol/L (HIGH)');
     expect(t).toContain('Ketones: 1.8 mmol/L blood (HIGH)');
     expect(t).toContain('Extra insulin given: 4.5 units');

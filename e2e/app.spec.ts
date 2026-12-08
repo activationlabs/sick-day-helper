@@ -381,6 +381,15 @@ test.describe('log', () => {
     await expect(page.getByRole('radio', { name: '1' })).toHaveAttribute('aria-checked', 'true');
   });
 
+  test('save card sits right after “What to do”, with suggested doses to tap', async ({ page }) => {
+    await start(page);
+    await runCheck(page, '15.2', '1.3');
+    const titles = await main(page).locator('[data-slot=card-title]').allTextContents();
+    expect(titles.indexOf('Save to log')).toBe(titles.indexOf('What to do') + 1);
+    await page.getByRole('button', { name: '4.5 u' }).click();
+    await expect(page.getByLabel('Extra insulin given')).toHaveValue('4.5');
+  });
+
   test('danger-sign entry shows “—” for glucose', async ({ page }) => {
     await start(page);
     await page.getByRole('button', { name: 'Yes', exact: true }).click();
@@ -582,7 +591,7 @@ test.describe('analytics', () => {
     await start(page);
     await page.evaluate(() => Object.defineProperty(navigator, 'share', { value: undefined }));
     await runCheck(page, '15.2', '1.3');
-    await main(page).getByPlaceholder('0').fill('2.5');
+    await page.getByRole('button', { name: '4.5 u' }).click(); // quick-fill from the suggested range
     await page.getByPlaceholder('Note (optional)').fill('Vomited twice');
     await page.getByRole('button', { name: 'Save' }).click();
     await page.getByRole('button', { name: /Share with team/ }).click();
@@ -605,7 +614,7 @@ test.describe('analytics', () => {
     expect(new Set(sinceSeed.map((e) => e.distinct_id)).size).toBe(1);
 
     const all = JSON.stringify(events(page).map((e) => [e.event, e.properties]));
-    for (const secret of ['Sam', '9000', 'Vomited', '15.2', '1.3', '2.5']) expect(all).not.toContain(secret);
+    for (const secret of ['Sam', '9000', 'Vomited', '15.2', '1.3', '4.5']) expect(all).not.toContain(secret);
   });
 
   test('uncaught errors are reported without personal details', async ({ page }) => {

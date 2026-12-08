@@ -3,6 +3,7 @@ import { APP_URL } from './guidelines';
 import type { LogEntry, Profile } from './types';
 
 const GLUCOSE_WORD = { hypo: 'LOW', low: 'in range', mid: 'above range', high: 'HIGH' } as const;
+const SEVERITY_WORD = { emergency: 'EMERGENCY', urgent: 'URGENT', action: 'Action needed', monitor: 'Keep watching' } as const;
 const KETONE_WORD = { none: 'normal', small: 'raised', large: 'HIGH', unknown: 'not tested' } as const;
 
 const when = (iso: string) =>
@@ -40,7 +41,7 @@ export function shareText(log: LogEntry[], profile: Profile, now = Date.now()): 
     const due = new Date(latest.time).getTime() + latest.recheckMinutes * 60_000;
     out.push(
       `LATEST CHECK (${when(latest.time)})`,
-      `Result: ${latest.title}`,
+      `${SEVERITY_WORD[latest.severity]} – ${latest.title}`,
       `• Glucose: ${glucoseText(latest)}`,
       `• Ketones: ${ketoneText(latest)}`,
       `• Extra insulin given: ${latest.doseGiven ? `${latest.doseGiven} units` : 'none'}`,

@@ -196,9 +196,11 @@ function Panel({
         {/* x labels: first and last time */}
         {pts.length > 0 && (
           <>
-            <text x={x(pts[0].t)} y={H - 4} textAnchor="start" className="fill-muted-foreground text-[11px]">
-              {hhmm(pts[0].t)}
-            </text>
+            {(pts.length < 2 || x(pts.at(-1)!.t) - x(pts[0].t) > 80) && (
+              <text x={x(pts[0].t)} y={H - 4} textAnchor="start" className="fill-muted-foreground text-[11px]">
+                {hhmm(pts[0].t)}
+              </text>
+            )}
             {pts.length > 1 && (
               <text x={x(pts.at(-1)!.t)} y={H - 4} textAnchor="end" className="fill-muted-foreground text-[11px]">
                 {pts.at(-1)!.now ? 'Now' : hhmm(pts.at(-1)!.t)}
