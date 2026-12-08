@@ -1,4 +1,4 @@
-import { ClipboardList, HeartPulse, Phone, Settings, Stethoscope } from 'lucide-react';
+import { ClipboardList, HeartPulse, Phone, Settings, ShieldCheck, Stethoscope } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -8,6 +8,7 @@ import { Check } from './components/Check';
 import { HelpTip } from './components/HelpTip';
 import { Log, NextCheck } from './components/Log';
 import { Setup } from './components/Setup';
+import { track } from './lib/analytics';
 import { DEFAULT_PLAN, DEFAULT_PROFILE, SOURCE } from './lib/guidelines';
 import { KEYS, useStored } from './lib/storage';
 import type { LogEntry, PlanSettings, Profile } from './lib/types';
@@ -32,7 +33,13 @@ export default function App() {
   // Start every tab at the top.
   useEffect(() => {
     window.scrollTo(0, 0);
-  }, [tab]);
+    if (accepted) track('tab_viewed', { tab });
+  }, [tab, accepted]);
+
+  useEffect(() => {
+    track('app_opened', { setup_done: Boolean(profile.tdd), log_entries: log.length });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per load
+  }, []);
 
   if (!accepted) {
     return (
@@ -49,12 +56,27 @@ export default function App() {
             <div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/50 dark:text-amber-200">
               <b>A guide, not medical advice.</b> Follow your diabetes team’s plan. Worried? Call your team or 000.
             </div>
-            <Button className="h-12 text-base" onClick={() => setAccepted(true)}>
+            <div className="flex gap-2 rounded-xl bg-muted p-3 text-sm">
+              <ShieldCheck className="mt-0.5 size-4 shrink-0 text-emerald-600" />
+              <span>
+                <b>Your details stay on this phone.</b> Anonymous usage data is collected to improve the app.
+              </span>
+            </div>
+            <Button
+              className="h-12 text-base"
+              onClick={() => {
+                track('consent_accepted');
+                setAccepted(true);
+              }}
+            >
               I understand
             </Button>
             <p className="flex items-center justify-center gap-1 text-xs text-muted-foreground">
-              Data stays on this phone
-              <HelpTip>Nothing is sent anywhere. Based on the {SOURCE.name}.</HelpTip>
+              What is collected?
+              <HelpTip label="What is collected?">
+                Only which screens and results are used, with no name, phone number, notes or exact readings. Turn it
+                off any time in Setup. Guidance is based on the {SOURCE.name}.
+              </HelpTip>
             </p>
           </CardContent>
         </Card>
@@ -82,7 +104,7 @@ export default function App() {
                   <div className="text-xs text-muted-foreground">Diabetes team</div>
                   <div className="text-lg font-semibold tabular-nums">{profile.teamPhone}</div>
                   <Button asChild size="lg">
-                    <a href={`tel:${profile.teamPhone.replace(/\s/g, '')}`}>
+                    <a href={`tel:${profile.teamPhone.replace(/\s/g, '')}`} onClick={() => track('team_call_tapped')}>
                       <Phone /> Call
                     </a>
                   </Button>

@@ -12,6 +12,8 @@ import {
 } from '@/components/ui/dialog';
 import { SEV } from '@/lib/severity';
 import type { LogEntry, Profile } from '@/lib/types';
+import { track } from '@/lib/analytics';
+import { shareText } from '@/lib/share';
 import { cn } from '@/lib/utils';
 import { episodePoints, TrendCharts } from './TrendChart';
 
@@ -21,23 +23,6 @@ const time = (iso: string) =>
 function ketoneText(e: LogEntry) {
   const k = e.input.ketones;
   return k.kind === 'blood' ? `${k.value}` : k.kind === 'urine' ? `urine ${k.level}` : '—';
-}
-
-function summaryText(log: LogEntry[], profile: Profile) {
-  return [
-    `Sick day log${profile.childName ? ` – ${profile.childName}` : ''}`,
-    `${profile.method === 'pump' ? `Pump${profile.pumpModel ? ` (${profile.pumpModel})` : ''}` : 'Injections'} · TDD ${profile.tdd ?? '?'} u`,
-    '',
-    ...log
-      .slice()
-      .reverse()
-      .map(
-        (e) =>
-          `${time(e.time)}: BG ${e.input.glucose || '—'}, ketones ${ketoneText(e)} → ${e.title}` +
-          (e.doseGiven ? ` · gave ${e.doseGiven} u` : '') +
-          (e.note ? ` · ${e.note}` : ''),
-      ),
-  ].join('\n');
 }
 
 export function NextCheck({ log }: { log: LogEntry[] }) {
@@ -84,16 +69,18 @@ export function Log({ log, setLog, profile }: { log: LogEntry[]; setLog: (l: Log
   const trend = episodePoints(log);
 
   const share = async () => {
-    const text = summaryText(log, profile);
+    const text = shareText(log, profile);
     if (navigator.share) {
       try {
-        await navigator.share({ title: 'Sick day log', text });
+        await navigator.share({ title: `Sick day update: ${profile.childName.trim() || 'Patient'}`, text });
+        track('log_shared', { via: 'share_sheet', entries: log.length });
         return;
       } catch {
         /* cancelled: fall through to copy */
       }
     }
     await navigator.clipboard.writeText(text);
+    track('log_shared', { via: 'clipboard', entries: log.length });
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };

@@ -9,6 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { track } from '@/lib/analytics';
 import { DEMO_MODE } from '@/lib/guidelines';
 import { cn } from '@/lib/utils';
 
@@ -20,7 +21,7 @@ export function Call000({ className, size }: { className?: string; size?: Compon
   if (!DEMO_MODE) {
     return (
       <Button asChild size={size} className={cls}>
-        <a href="tel:000">
+        <a href="tel:000" onClick={() => track('call_000_tapped')}>
           <Phone /> Call 000
         </a>
       </Button>
@@ -29,7 +30,11 @@ export function Call000({ className, size }: { className?: string; size?: Compon
 
   return (
     <>
-      <Button size={size} className={cls} onClick={() => setOpen(true)}>
+      <Button size={size} className={cls} onClick={() => {
+          track('call_000_tapped', { demo: true });
+          setOpen(true);
+        }}
+      >
         <Phone /> Call 000
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>

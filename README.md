@@ -21,6 +21,18 @@ npm run test:e2e   # 45 end-to-end tests on a phone-sized Chrome (Playwright, us
 npm run build      # static site in dist/, deployable to any static host
 ```
 
+## Usage analytics
+
+Anonymous events go to PostHog (`src/lib/analytics.ts`, plain capture API: no SDK, autocapture or session replay).
+They are off unless `VITE_POSTHOG_KEY` is set at build time. The deploy workflow reads the repo variables
+`POSTHOG_KEY` and optionally `POSTHOG_HOST` (default `https://us.i.posthog.com`).
+
+- Events: `app_opened`, `consent_accepted`, `tab_viewed`, `setup_saved`, `check_result`, `check_saved`,
+  `log_shared`, `call_000_tapped`, `team_call_tapped`, `analytics_opt_out`.
+- They carry bands and outcomes (severity, glucose band, ketone band, pump model), never names, phone numbers,
+  notes or exact readings. An e2e test checks this.
+- A random device id identifies a device, and users can switch it off in Setup.
+
 ## Clinical source
 
 Rules follow the **ADEA “My diabetes sick day action plan – Type 1 diabetes”** (insulin pump therapy 000844-NDSS and

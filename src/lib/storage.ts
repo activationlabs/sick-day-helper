@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-/** All data stays on this device (localStorage). Nothing is sent to a server. */
+/** Personal and health data stay on this device (localStorage). Only anonymous usage events leave it (see analytics.ts). */
 export function useStored<T>(key: string, initial: T): [T, (v: T | ((prev: T) => T)) => void] {
   const [value, setValue] = useState<T>(() => {
     try {
@@ -28,5 +28,5 @@ export const KEYS = {
   profile: 'sickday.profile.v1',
   plan: 'sickday.plan.v1',
   log: 'sickday.log.v1',
-  accepted: 'sickday.accepted.v1',
+  accepted: 'sickday.accepted.v2', // v2: consent text mentions anonymous usage data
 };

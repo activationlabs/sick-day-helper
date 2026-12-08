@@ -17,7 +17,7 @@ async function start(page: Page, profile: ProfileSeed = {}, extra: Record<string
   await page.evaluate(
     ([p, e]) => {
       localStorage.clear();
-      localStorage.setItem('sickday.accepted.v1', 'true');
+      localStorage.setItem('sickday.accepted.v2', 'true');
       localStorage.setItem(
         'sickday.profile.v1',
         JSON.stringify({ childName: 'Sam', method: 'pump', tdd: 30, pumpModel: 'Omnipod 5', teamPhone: '03 9000 0000', ...p }),
@@ -53,8 +53,27 @@ async function runCheck(page: Page, glucose: string, ketones: string) {
 /** The big dose number on the result screen, e.g. "3–4.5". */
 const doseText = (page: Page) => page.getByText('Extra insulin now').locator('..').locator('div').nth(1);
 
+type Ev = { event: string; distinct_id: string; properties: Record<string, unknown> };
+/** Analytics events sent by the page (the e2e build points analytics at analytics.test). */
+const events = (page: Page) => (page as unknown as { _events: Ev[] })._events;
+
 /** Fail any test that logs a console error or throws. */
 test.beforeEach(async ({ page }) => {
+  const sent: Ev[] = [];
+  (page as unknown as { _events: Ev[] })._events = sent;
+  await page.route('https://analytics.test/**', async (route) => {
+    const req = route.request();
+    if (req.method() === 'POST') sent.push(JSON.parse(req.postData() ?? '{}'));
+    await route.fulfill({
+      status: 200,
+      headers: {
+        'access-control-allow-origin': '*',
+        'access-control-allow-headers': 'content-type',
+        'access-control-allow-methods': 'POST, OPTIONS',
+      },
+      body: '{}',
+    });
+  });
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -402,8 +421,13 @@ test.describe('log', () => {
     await page.getByRole('button', { name: /Share with team/ }).click();
     await expect(page.getByRole('button', { name: /Copied/ })).toBeVisible();
     const text = await page.evaluate(() => navigator.clipboard.readText());
-    expect(text).toContain('Sick day log – Sam');
-    expect(text).toContain('BG 9');
+    expect(text).toContain('Sick day update: Sam');
+    expect(text).toContain('insulin pump (Omnipod 5)');
+    expect(text).toContain('Glucose: 9 mmol/L (above range)');
+    expect(text).toContain('Ketones: 0.2 mmol/L blood (normal)');
+    expect(text).toContain('HOW TO READ THIS');
+    expect(text).toContain('Diabetes team: 03 9000 0000');
+    expect(text).toContain('https://sickday-beta.activationlabs.au');
   });
 });
 
@@ -537,5 +561,66 @@ test.describe('trend chart', () => {
     // Log tab shows the chart too
     await page.getByRole('button', { name: 'Log' }).click();
     await expect(page.getByRole('img', { name: 'Glucose over time' })).toBeVisible();
+  });
+});
+
+/* ---------------- analytics ---------------- */
+
+test.describe('analytics', () => {
+  test('consent screen says usage data is collected and details stay on the phone', async ({ page }) => {
+    await page.goto('/');
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await expect(page.getByText('Your details stay on this phone.')).toBeVisible();
+    await expect(page.getByText('Anonymous usage data is collected to improve the app.')).toBeVisible();
+    await page.getByRole('button', { name: 'I understand' }).click();
+    await expect.poll(() => events(page).map((e) => e.event)).toContain('consent_accepted');
+  });
+
+  test('events carry bands and outcomes, never names, phone numbers, notes or readings', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await start(page);
+    await page.evaluate(() => Object.defineProperty(navigator, 'share', { value: undefined }));
+    await runCheck(page, '15.2', '1.3');
+    await main(page).getByPlaceholder('0').fill('2.5');
+    await page.getByPlaceholder('Note (optional)').fill('Vomited twice');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await page.getByRole('button', { name: /Share with team/ }).click();
+    await expect.poll(() => events(page).map((e) => e.event)).toContain('log_shared');
+
+    const names = events(page).map((e) => e.event);
+    expect(names).toEqual(expect.arrayContaining(['app_opened', 'check_result', 'check_saved', 'log_shared']));
+    const result = events(page).find((e) => e.event === 'check_result')!;
+    expect(result.properties).toMatchObject({
+      severity: 'action',
+      glucose_band: 'high',
+      ketone_band: 'small',
+      method: 'pump',
+      pump_model: 'Omnipod 5',
+    });
+    expect(events(page).find((e) => e.event === 'check_saved')!.properties).toMatchObject({ dose_given: true, has_note: true });
+    // one anonymous id per device (start() wipes storage after its first load, so skip that load's events)
+    const sinceSeed = events(page).slice(events(page).map((e) => e.event).lastIndexOf('app_opened'));
+    expect(sinceSeed.length).toBeGreaterThan(3);
+    expect(new Set(sinceSeed.map((e) => e.distinct_id)).size).toBe(1);
+
+    const all = JSON.stringify(events(page).map((e) => [e.event, e.properties]));
+    for (const secret of ['Sam', '9000', 'Vomited', '15.2', '1.3', '2.5']) expect(all).not.toContain(secret);
+  });
+
+  test('turning off usage data in Setup stops events', async ({ page }) => {
+    await start(page);
+    await page.getByRole('button', { name: 'Setup' }).click();
+    const sw = page.getByRole('switch', { name: 'Share anonymous usage data' });
+    await expect(sw).toBeChecked();
+    await sw.click();
+    await expect(sw).not.toBeChecked();
+    await expect.poll(() => events(page).map((e) => e.event)).toContain('analytics_opt_out');
+    const before = events(page).length;
+    await page.getByRole('button', { name: 'Save' }).click();
+    await runCheck(page, '9', '0.2');
+    await page.reload();
+    await page.waitForTimeout(300);
+    expect(events(page).length).toBe(before);
   });
 });

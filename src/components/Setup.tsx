@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
+import { analyticsEnabled, OPT_OUT_KEY, track } from '@/lib/analytics';
 import { roundDown } from '@/lib/engine';
 import { DEFAULT_PLAN, PUMP_MODELS, SOURCE } from '@/lib/guidelines';
 import type { PlanSettings, Profile } from '@/lib/types';
@@ -39,6 +40,29 @@ function Field({ label, help, children }: { label: string; help?: React.ReactNod
 
 export function Setup({ profile: p, setProfile, plan, setPlan, onDone }: Props) {
   const set = (patch: Partial<Profile>) => setProfile({ ...p, ...patch });
+  const analyticsAvailable = Boolean(import.meta.env.VITE_POSTHOG_KEY);
+  const [shareUsage, setShareUsage] = useState(analyticsEnabled);
+  const toggleUsage = (on: boolean) => {
+    if (!on) track('analytics_opt_out');
+    try {
+      if (on) localStorage.removeItem(OPT_OUT_KEY);
+      else localStorage.setItem(OPT_OUT_KEY, 'true');
+    } catch {
+      /* storage blocked */
+    }
+    setShareUsage(on);
+  };
+  const save = () => {
+    track('setup_saved', {
+      method: p.method,
+      pump_model: p.method === 'pump' ? p.pumpModel || 'unset' : null,
+      auto_mode: p.method === 'pump' ? p.hybridClosedLoop : null,
+      team_phone_set: Boolean(p.teamPhone),
+      name_set: Boolean(p.childName),
+      plan_customised: JSON.stringify(plan) !== JSON.stringify(DEFAULT_PLAN),
+    });
+    onDone();
+  };
 
   // TDD calculator
   const [days, setDays] = useState<string[]>(['', '', '']);
@@ -298,7 +322,22 @@ export function Setup({ profile: p, setProfile, plan, setPlan, onDone }: Props) 
         </CardContent>
       </Card>
 
-      <Button className="h-12 text-base" onClick={onDone} disabled={!p.tdd}>
+      {analyticsAvailable && (
+        <Card>
+          <CardContent className="flex items-center justify-between">
+            <div className="flex items-center gap-1">
+              <Label htmlFor="usage">Share anonymous usage data</Label>
+              <HelpTip>
+                Which screens and results are used, to improve the app. Names, phone numbers, notes and exact readings
+                never leave this phone.
+              </HelpTip>
+            </div>
+            <Switch id="usage" checked={shareUsage} onCheckedChange={toggleUsage} />
+          </CardContent>
+        </Card>
+      )}
+
+      <Button className="h-12 text-base" onClick={save} disabled={!p.tdd}>
         {p.tdd ? 'Save' : 'Enter TDD to continue'}
       </Button>
     </div>

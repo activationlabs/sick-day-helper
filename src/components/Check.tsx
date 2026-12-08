@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { track } from '@/lib/analytics';
 import { assess } from '@/lib/engine';
 import { RED_FLAGS } from '@/lib/guidelines';
 import { SEV } from '@/lib/severity';
@@ -118,6 +119,26 @@ export function Check({ profile, plan, log, onSave, onEditSetup }: Props) {
   const numbersValid =
     glucose !== '' && g > 0 && g < 40 && (kMode !== 'blood' || (kBlood !== '' && Number(kBlood) >= 0 && Number(kBlood) < 15));
 
+  // Anonymous: bands and outcome only, never the readings themselves.
+  const resultProps = {
+    severity: a.severity,
+    result: a.title,
+    glucose_band: a.glucoseBand,
+    ketone_band: a.ketoneBand,
+    ketone_test: ketones.kind,
+    danger_signs: flags.join(',') || 'none',
+    extra_doses_before: extraDoses,
+    hypo_treatments_before: hypoTx,
+    method: profile.method,
+    pump_model: profile.method === 'pump' ? profile.pumpModel || 'unset' : null,
+    auto_mode: profile.method === 'pump' ? profile.hybridClosedLoop : null,
+    dose_suggested: a.dose !== null,
+  };
+  useEffect(() => {
+    if (step === 'result') track('check_result', resultProps);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per visit to the result
+  }, [step]);
+
   const goBackFromResult = () => {
     if (flags.length) {
       setFlags((f) => f.filter((x) => x !== 'unspecified'));
@@ -128,6 +149,7 @@ export function Check({ profile, plan, log, onSave, onEditSetup }: Props) {
   };
 
   const save = () => {
+    track('check_saved', { ...resultProps, dose_given: doseGiven !== '' && Number(doseGiven) > 0, has_note: note !== '' });
     onSave({
       id: crypto.randomUUID(),
       time: new Date().toISOString(),

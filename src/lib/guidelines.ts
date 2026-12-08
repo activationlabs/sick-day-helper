@@ -67,3 +67,6 @@ export const PUMP_MODELS = [
 
 /** Prototype: emergency call buttons only show a notice instead of dialling. */
 export const DEMO_MODE = true;
+
+/** Public address, included in shared logs so a carer can open the guide. */
+export const APP_URL = 'https://sickday-beta.activationlabs.au';
