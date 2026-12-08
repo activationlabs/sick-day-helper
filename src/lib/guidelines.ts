@@ -43,7 +43,6 @@ export const DEFAULT_PROFILE: Profile = {
   teamPhone: '',
   pumpModel: '',
   carerEmail: '',
-  carerPhone: '',
 };
 
 export const RED_FLAGS: { id: RedFlag; icon: string; short: string; hint?: string }[] = [

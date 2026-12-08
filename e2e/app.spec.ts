@@ -395,7 +395,7 @@ test.describe('log', () => {
     await page.getByPlaceholder('Note (optional)').fill('Changed pod');
     await page.getByRole('button', { name: 'Save' }).click();
 
-    await expect(page.getByRole('link', { name: 'Email' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Gmail' })).toBeVisible();
     await expect(main(page)).toContainText('Changed pod');
     await expect(main(page)).toContainText('3 u');
     await expect(main(page)).toContainText('Next check in');
@@ -466,16 +466,6 @@ test.describe('log', () => {
     expect(text).not.toContain('guide only');
   });
 
-  test('carer mobile from Setup is filled in as the SMS recipient', async ({ page }) => {
-    await start(page);
-    await page.getByRole('button', { name: 'Setup' }).click();
-    await page.getByLabel('Carer mobile').fill('0400 111 222');
-    await page.getByRole('button', { name: 'Save' }).click();
-    await runCheck(page, '9', '0.2');
-    await page.getByRole('button', { name: 'Save' }).click();
-    await expect(page.getByRole('link', { name: 'Text' })).toHaveAttribute('href', /^sms:0400111222\?&body=/);
-  });
-
   test('“Remind me” adds a calendar alarm at the next check time', async ({ page }) => {
     await start(page);
     await runCheck(page, '9', '0.2');
@@ -504,24 +494,44 @@ test.describe('log', () => {
     await page.getByRole('button', { name: 'Save' }).click();
     await runCheck(page, '9', '0.2');
     await page.getByRole('button', { name: 'Save' }).click();
-    await expect(page.getByRole('link', { name: 'Email' })).toHaveAttribute('href', /^mailto:nan%40example\.com\?subject=/);
+    await expect(page.getByRole('link', { name: 'Mail app' })).toHaveAttribute('href', /^mailto:nan%40example\.com\?subject=/);
   });
 
-  test('Email and Text open the mail / messages app with the log filled in', async ({ page }) => {
+  test('Gmail and Mail app open a draft with the whole log; no text message option', async ({ page }) => {
     await start(page);
     await runCheck(page, '9', '0.2');
     await page.getByRole('button', { name: 'Save' }).click();
-    const mail = await page.getByRole('link', { name: 'Email' }).getAttribute('href');
+    const gmail = page.getByRole('link', { name: 'Gmail' });
+    const href = (await gmail.getAttribute('href'))!;
+    expect(href).toMatch(/^https:\/\/mail\.google\.com\/mail\/\?view=cm&fs=1&to=&su=Sick%20day%20log%3A%20Sam&body=/);
+    expect(decodeURIComponent(href.split('body=')[1])).toContain('ALL CHECKS (oldest first)');
+    await expect(gmail).toHaveAttribute('target', '_blank');
+    const mail = await page.getByRole('link', { name: 'Mail app' }).getAttribute('href');
     expect(mail).toMatch(/^mailto:\?subject=Sick%20day%20log%3A%20Sam&body=/);
     expect(decodeURIComponent(mail!.split('body=')[1])).toContain('ALL CHECKS (oldest first)\r\n');
-    const sms = await page.getByRole('link', { name: 'Text' }).getAttribute('href');
-    expect(sms).toMatch(/^sms:\?&body=/);
-    const body = decodeURIComponent(sms!.split('body=')[1]);
-    expect(body).toMatch(/^Sick day log – Sam\n1 check, /);
-    expect(body).toMatch(/\n\d{1,2}:\d\d [AP]M  G 9 · K 0\.2\n/);
-    expect(body).toContain('Now: Keep watching – ');
-    expect(body).toContain('Sent from Sick Day Helper: https://sickday-beta.activationlabs.au');
-    expect(body).not.toContain('HOW TO READ');
+    await expect(page.getByRole('link', { name: 'Text' })).toHaveCount(0);
+    await expect(page.locator('a[href^="sms:"]')).toHaveCount(0);
+  });
+
+  test('on iPhone, Gmail opens the Gmail app', async ({ page }) => {
+    await page.addInitScript(() =>
+      Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)' }),
+    );
+    await start(page);
+    await runCheck(page, '9', '0.2');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByRole('link', { name: 'Gmail' })).toHaveAttribute('href', /^googlegmail:\/\/\/co\?to=&subject=Sick%20day%20log%3A%20Sam&body=/);
+  });
+
+  test('carer email is filled in for Gmail too', async ({ page }) => {
+    await start(page);
+    await page.getByRole('button', { name: 'Setup' }).click();
+    await expect(page.getByLabel('Carer mobile')).toHaveCount(0);
+    await page.getByLabel('Carer email').fill('nan@example.com');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await runCheck(page, '9', '0.2');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByRole('link', { name: 'Gmail' })).toHaveAttribute('href', /&to=nan%40example\.com&/);
   });
 });
 

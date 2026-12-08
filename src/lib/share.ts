@@ -29,10 +29,6 @@ export const SHARE_MS = 7 * 24 * 3600_000;
 const dayHeading = (t: number) =>
   new Date(t).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 const dayKey = (t: number) => new Date(t).toDateString();
-const ketoneShort = (e: LogEntry) => {
-  const k = e.input.ketones;
-  return k.kind === 'blood' ? String(k.value) : k.kind === 'urine' ? `${k.level} (urine)` : null;
-};
 const t_ = (e: LogEntry) => new Date(e.time).getTime();
 
 /** Checks to share, oldest first, so the pattern reads top to bottom. */
@@ -116,69 +112,23 @@ export function shareText(log: LogEntry[], profile: Profile, now = Date.now()): 
   return out.join('\n');
 }
 
-/**
- * The same record, compact for a text message: one line per check (oldest first), totals, and what's next.
- *
- *   Sick day log – Mia
- *   4 checks, Tue 9:40 AM – 3:40 PM
- *   9:40 AM  G 16 · K 0.9
- *   11:40 AM  G 18.5 · K 2.1 · +3u
- *   ...
- *   Extra insulin: 8.5u. Highest ketones 2.1.
- *   Now: Action needed – Ketones: give extra insulin. Next check 5:40 PM.
- *   G glucose, K ketones (mmol/L), +u extra insulin
- *   Sent from Sick Day Helper: https://…
- */
-export function smsText(log: LogEntry[], profile: Profile, now = Date.now()): string {
-  const name = profile.childName.trim() || 'Patient';
-  const checks = episode(log, now);
-  const out = [`Sick day log – ${name}`];
-  if (!checks.length) out.push('No checks in the last 7 days.');
-  else {
-    out.push(`${checks.length} check${checks.length > 1 ? 's' : ''}, ${span(checks)}`);
-    const multiDay = dayKey(t_(checks[0])) !== dayKey(t_(checks.at(-1)!));
-    let day = '';
-    for (const e of checks) {
-      if (multiDay && dayKey(t_(e)) !== day) {
-        day = dayKey(t_(e));
-        const d = new Date(t_(e));
-        out.push(`${d.toLocaleDateString(undefined, { weekday: 'short' })} ${d.getDate()}`);
-      }
-      const bits = [clock(t_(e))];
-      const vals: string[] = [];
-      if (e.input.glucose > 0) vals.push(`G ${e.input.glucose}`);
-      const k = ketoneShort(e);
-      if (k) vals.push(`K ${k}`);
-      if (e.doseGiven) vals.push(`+${e.doseGiven}u`);
-      const serious = e.severity === 'emergency' || e.severity === 'urgent';
-      if (!vals.length) vals.push(serious ? `${SEVERITY_WORD[e.severity]} – ${e.title}` : e.title);
-      else if (serious) vals.push(SEVERITY_WORD[e.severity]);
-      out.push([...bits, vals.join(' · ')].join('  '));
-    }
-    const { ks, total } = summary(checks);
-    const totals = [`Extra insulin: ${total ? `${total}u` : 'none'}.`];
-    if (ks.length) totals.push(`Highest ketones ${Math.max(...ks)}.`);
-    out.push(totals.join(' '));
-    const latest = checks.at(-1)!;
-    const next = nextCheck(latest, now);
-    out.push(`Now: ${SEVERITY_WORD[latest.severity]} – ${latest.title}.${next ? ` Next check ${next}.` : ''}`);
-    out.push('G glucose, K ketones (mmol/L), +u extra insulin');
-  }
-  if (profile.teamPhone) out.push(`Diabetes team: ${profile.teamPhone}`);
-  out.push(`Sent from Sick Day Helper: ${APP_URL}`);
-  return out.join('\n');
-}
-
 export const shareSubject = (profile: Profile) => `Sick day log: ${profile.childName.trim() || 'Patient'}`;
 
 /** Opens the default mail app with subject and body filled in. */
 export const mailtoHref = (to: string, subject: string, body: string) =>
-  `mailto:${to
-    .split(/[,;\s]+/)
-    .filter(Boolean)
-    .map(encodeURIComponent)
-    .join(',')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body.replace(/\n/g, '\r\n'))}`;
+  `mailto:${recipients(to).map(encodeURIComponent).join(',')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body.replace(/\n/g, '\r\n'))}`;
 
-/** Opens the messages app with the body filled in ("?&body=" works on both iOS and Android). */
-export const smsHref = (to: string, body: string) =>
-  `sms:${to.replace(/[^\d+]/g, '')}?&body=${encodeURIComponent(body)}`;
+const recipients = (to: string) => to.split(/[,;\s]+/).filter(Boolean);
+
+/** True on iPhone / iPad (iPadOS reports itself as a Mac with touch). */
+export const isIOS = (ua = navigator.userAgent, touch = navigator.maxTouchPoints) =>
+  /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && touch > 1);
+
+/** Gmail compose with everything filled in: the Gmail app on iOS, Gmail on the web elsewhere. */
+export function gmailHref(to: string, subject: string, body: string, ios = false) {
+  const q = (k: string, v: string) => `${k}=${encodeURIComponent(v)}`;
+  const rcpt = recipients(to).join(',');
+  return ios
+    ? `googlegmail:///co?${[q('to', rcpt), q('subject', subject), q('body', body)].join('&')}`
+    : `https://mail.google.com/mail/?view=cm&fs=1&${[q('to', rcpt), q('su', subject), q('body', body)].join('&')}`;
+}

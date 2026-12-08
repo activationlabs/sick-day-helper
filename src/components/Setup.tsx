@@ -62,7 +62,6 @@ export function Setup({ profile: p, setProfile, plan, setPlan, onDone }: Props) 
       team_phone_set: Boolean(p.teamPhone),
       name_set: Boolean(p.childName),
       carer_email_set: Boolean(p.carerEmail.trim()),
-      carer_phone_set: Boolean(p.carerPhone.trim()),
       plan_customised: JSON.stringify(plan) !== JSON.stringify(DEFAULT_PLAN),
     });
     onDone();
@@ -269,17 +268,6 @@ export function Setup({ profile: p, setProfile, plan, setPlan, onDone }: Props) 
           <div className="grid gap-4">
             <Field label="Patient name">
               <Input className="h-11" aria-label="Patient name" value={p.childName} onChange={(e) => set({ childName: e.target.value })} />
-            </Field>
-            <Field label="Carer mobile" help="Filled in automatically when you text the log.">
-              <Input
-                className="h-11"
-                type="tel"
-                inputMode="tel"
-                aria-label="Carer mobile"
-                placeholder="04xx xxx xxx"
-                value={p.carerPhone}
-                onChange={(e) => set({ carerPhone: e.target.value })}
-              />
             </Field>
             <Field label="Carer email" help="Filled in automatically when you email the log.">
               <Input

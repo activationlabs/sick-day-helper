@@ -10,7 +10,7 @@ A free, mobile-first web app for parents of children with type 1 diabetes. When 
    t:slim X2 / Mobi Control-IQ, Omnipod 5 Automated Mode, YpsoPump CamAPS FX) from NDSS clinical guide v4.1.0
    Appendix 3 (`src/lib/pumps.ts`).
 6. Shows a **next-check timer** with a calendar alarm (“Remind me”: .ics or Google Calendar).
-7. Sends the log to a carer by **email** or **text**: the whole record of the last 7 days, oldest check first, so the pattern is clear (email adds a summary and how to read it; the text is one line per check), with optional saved recipients.
+7. Sends the log to a carer by **email** (Gmail app / Gmail web, or the phone's mail app): the whole record of the last 7 days, oldest check first, with a summary and how to read it, with optional saved recipients.
 8. Installs to the home screen and **works offline** (manifest + `public/sw.js`).
 
 Personal and health data stay on the device (localStorage). No backend, no accounts. Anonymous usage events only (below).

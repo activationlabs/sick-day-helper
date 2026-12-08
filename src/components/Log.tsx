@@ -1,4 +1,4 @@
-import { BellRing, CalendarPlus, Check, ClipboardList, Copy, Mail, MessageSquare, Share2, Trash2 } from 'lucide-react';
+import { BellRing, CalendarPlus, Check, ClipboardList, Copy, Mail, Share2, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -15,7 +15,7 @@ import { SEV } from '@/lib/severity';
 import type { LogEntry, Profile } from '@/lib/types';
 import { track } from '@/lib/analytics';
 import { downloadIcs, googleCalendarHref, reminderFor } from '@/lib/reminder';
-import { mailtoHref, shareSubject, shareText, smsHref, smsText } from '@/lib/share';
+import { gmailHref, isIOS, mailtoHref, shareSubject, shareText } from '@/lib/share';
 import { cn } from '@/lib/utils';
 import { episodePoints, hasReadings, TrendCharts } from './TrendChart';
 
@@ -105,6 +105,17 @@ export function NextCheck({ log, name = '' }: { log: LogEntry[]; name?: string }
   );
 }
 
+/** Plain envelope "M" mark, drawn in the button's text colour (no Google logo). */
+function GmailIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <rect x="2" y="5" width="20" height="14" rx="2" />
+      <path d="M2 7l10 7 10-7" />
+      <path d="M2 19V9M22 19V9" />
+    </svg>
+  );
+}
+
 export function Log({ log, setLog, profile }: { log: LogEntry[]; setLog: (l: LogEntry[]) => void; profile: Profile }) {
   const [copied, setCopied] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
@@ -113,6 +124,7 @@ export function Log({ log, setLog, profile }: { log: LogEntry[]; setLog: (l: Log
   const text = shareText(log, profile);
   const subject = shareSubject(profile);
   const canShare = typeof navigator.share === 'function';
+  const ios = isIOS();
 
   const share = async () => {
     if (canShare) {
@@ -157,13 +169,18 @@ export function Log({ log, setLog, profile }: { log: LogEntry[]; setLog: (l: Log
           <div className="text-sm font-medium">Send sick day log</div>
           <div className="grid grid-cols-3 gap-2">
             <Button asChild className="h-12">
-              <a href={mailtoHref(profile.carerEmail, subject, text)} onClick={() => track('log_shared', { via: 'email', entries: log.length })}>
-                <Mail /> Email
+              <a
+                href={gmailHref(profile.carerEmail, subject, text, ios)}
+                target={ios ? undefined : '_blank'}
+                rel="noreferrer"
+                onClick={() => track('log_shared', { via: 'gmail', entries: log.length })}
+              >
+                <GmailIcon /> Gmail
               </a>
             </Button>
-            <Button asChild className="h-12">
-              <a href={smsHref(profile.carerPhone, smsText(log, profile))} onClick={() => track('log_shared', { via: 'sms', entries: log.length })}>
-                <MessageSquare /> Text
+            <Button asChild variant="outline" className="h-12">
+              <a href={mailtoHref(profile.carerEmail, subject, text)} onClick={() => track('log_shared', { via: 'email', entries: log.length })}>
+                <Mail /> Mail app
               </a>
             </Button>
             <Button variant="outline" className="h-12" onClick={share}>

@@ -32,8 +32,6 @@ export interface Profile {
   pumpModel: string;
   /** Optional: filled in as the recipient when sending the log by email. */
   carerEmail: string;
-  /** Optional: filled in as the recipient when sending the log by SMS. */
-  carerPhone: string;
 }
 
 /** Numbers the diabetes team can tailor. Defaults are the ADEA/NDSS 2026 action plan. */

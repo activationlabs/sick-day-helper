@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PROFILE } from './guidelines';
-import { mailtoHref, shareText, smsText } from './share';
+import { gmailHref, isIOS, mailtoHref, shareText } from './share';
 import type { LogEntry, Profile } from './types';
 
 const now = new Date('2026-12-08T15:00:00').getTime();
@@ -59,35 +59,20 @@ describe('shareText', () => {
   });
 });
 
-describe('smsText', () => {
-  it('one line per check, oldest first, with totals and where it came from', () => {
-    const lines = smsText(log, profile, now).split('\n');
-    expect(lines[0]).toBe('Sick day log – Mia');
-    expect(lines[1]).toMatch(/^4 checks, /);
-    expect(lines[2]).toMatch(/^Mon \d/); // spans two days → day headings
-    expect(lines[3]).toMatch(/[AP]M  G 9$/);
-    expect(lines[4]).toMatch(/^Tue \d/);
-    expect(lines[5]).toMatch(/[AP]M  G 18\.5 · K 2\.1 · \+3u · URGENT$/);
-    expect(lines[6]).toMatch(/[AP]M  G 17\.8 · K moderate \(urine\) · \+3u$/);
-    expect(lines[7]).toMatch(/[AP]M  G 15\.2 · K 1\.2 · \+2\.5u$/);
-    expect(lines[8]).toBe('Extra insulin: 8.5u. Highest ketones 2.1.');
-    expect(lines[9]).toMatch(/^Now: Action needed – Ketones: give extra insulin\. Next check .+\.$/);
-    expect(lines[10]).toBe('G glucose, K ketones (mmol/L), +u extra insulin');
-    expect(lines[11]).toBe('Diabetes team: 1300 000 000');
-    expect(lines[12]).toBe('Sent from Sick Day Helper: https://sickday-beta.activationlabs.au');
+describe('gmailHref', () => {
+  it('opens the Gmail app on iOS and Gmail on the web elsewhere, with everything filled in', () => {
+    expect(gmailHref('nan@example.com', 'Sick day log: Mia', 'a\nb', true)).toBe(
+      'googlegmail:///co?to=nan%40example.com&subject=Sick%20day%20log%3A%20Mia&body=a%0Ab',
+    );
+    expect(gmailHref('', 'S', 'B')).toBe('https://mail.google.com/mail/?view=cm&fs=1&to=&su=S&body=B');
+    expect(gmailHref('a@x.com; b@y.com', 'S', 'B')).toContain('to=a%40x.com%2Cb%40y.com');
   });
 
-  it('same day: no day headings; nothing measured → the advice instead', () => {
-    const t = smsText(
-      [entry(0, 0, { kind: 'none' }, { title: 'Go to hospital emergency now', severity: 'emergency', recheckMinutes: 0 })],
-      { ...profile, teamPhone: '' },
-      now,
-    );
-    const lines = t.split('\n');
-    expect(lines[1]).toMatch(/^1 check, /);
-    expect(lines[2]).toMatch(/[AP]M  EMERGENCY – Go to hospital emergency now$/);
-    expect(lines[3]).toBe('Extra insulin: none.');
-    expect(lines[4]).toBe('Now: EMERGENCY – Go to hospital emergency now.');
+  it('detects iPhone and iPad', () => {
+    expect(isIOS('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', 5)).toBe(true);
+    expect(isIOS('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 5)).toBe(true); // iPadOS
+    expect(isIOS('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 0)).toBe(false);
+    expect(isIOS('Mozilla/5.0 (Linux; Android 15)', 5)).toBe(false);
   });
 });
 
