@@ -13,7 +13,7 @@ import {
 import { SEV } from '@/lib/severity';
 import type { LogEntry, Profile } from '@/lib/types';
 import { track } from '@/lib/analytics';
-import { mailtoHref, shareSubject, shareText, smsHref } from '@/lib/share';
+import { mailtoHref, shareSubject, shareText, smsHref, smsText } from '@/lib/share';
 import { cn } from '@/lib/utils';
 import { episodePoints, TrendCharts } from './TrendChart';
 
@@ -120,7 +120,7 @@ export function Log({ log, setLog, profile }: { log: LogEntry[]; setLog: (l: Log
               </a>
             </Button>
             <Button asChild className="h-12">
-              <a href={smsHref(text)} onClick={() => track('log_shared', { via: 'sms', entries: log.length })}>
+              <a href={smsHref(smsText(log, profile))} onClick={() => track('log_shared', { via: 'sms', entries: log.length })}>
                 <MessageSquare /> Text
               </a>
             </Button>

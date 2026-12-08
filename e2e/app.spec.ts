@@ -449,7 +449,10 @@ test.describe('log', () => {
     expect(decodeURIComponent(mail!.split('body=')[1])).toContain('Glucose: 9 mmol/L (above range)\r\n');
     const sms = await page.getByRole('link', { name: 'Text' }).getAttribute('href');
     expect(sms).toMatch(/^sms:\?&body=/);
-    expect(decodeURIComponent(sms!.split('body=')[1])).toContain('Sick day update: Sam');
+    const body = decodeURIComponent(sms!.split('body=')[1]);
+    expect(body).toMatch(/^Sam .+ – Keep watching: /);
+    expect(body).toContain('Glucose 9 (above range), ketones 0.2 (normal).');
+    expect(body).not.toContain('HOW TO READ');
   });
 });
 

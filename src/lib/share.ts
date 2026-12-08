@@ -77,6 +77,38 @@ export function shareText(log: LogEntry[], profile: Profile, now = Date.now()): 
   return out.join('\n');
 }
 
+const short = { hypo: 'low', low: 'in range', mid: 'above range', high: 'high' } as const;
+
+/**
+ * Short version for SMS: one message, latest check only, with the change since the previous check.
+ * e.g. "Mia 3:40 PM – URGENT: Ketones: give extra insulin. Glucose 15.2 (high, was 17.8), ketones 1.2 (raised, was 1.8). Gave 2.5 u. Next check 5:40 PM."
+ */
+export function smsText(log: LogEntry[], profile: Profile, now = Date.now()): string {
+  const name = profile.childName.trim() || 'Patient';
+  const [e, prev] = log;
+  if (!e) return `${name}: no checks yet.`;
+  const recent = prev && new Date(prev.time).getTime() >= now - 24 * 3600_000 ? prev : undefined;
+  const parts: string[] = [`${name} ${clock(new Date(e.time).getTime())} – ${SEVERITY_WORD[e.severity]}: ${e.title}.`];
+
+  const readings: string[] = [];
+  const g = e.input.glucose;
+  if (g > 0) {
+    const was = recent && recent.input.glucose > 0 ? `, was ${recent.input.glucose}` : '';
+    readings.push(`Glucose ${g} (${short[glucoseBand(g)]}${was})`);
+  }
+  const k = e.input.ketones;
+  if (k.kind !== 'none') {
+    const pk = recent?.input.ketones;
+    const was = pk?.kind === 'blood' && k.kind === 'blood' ? `, was ${pk.value}` : '';
+    readings.push(`ketones ${k.kind === 'blood' ? k.value : k.level} (${KETONE_WORD[ketoneBand(k)]}${was})`);
+  }
+  if (readings.length) parts.push(readings.join(', ') + '.');
+  if (e.doseGiven) parts.push(`Gave ${e.doseGiven} u.`);
+  const due = new Date(e.time).getTime() + e.recheckMinutes * 60_000;
+  if (e.recheckMinutes && due > now - 6 * 3600_000) parts.push(`Next check ${clock(due)}.`);
+  return parts.join(' ');
+}
+
 export const shareSubject = (profile: Profile) => `Sick day update: ${profile.childName.trim() || 'Patient'}`;
 
 /** Opens the default mail app with subject and body filled in. */

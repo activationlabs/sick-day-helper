@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PROFILE } from './guidelines';
-import { shareText } from './share';
+import { shareText, smsText } from './share';
 import type { LogEntry, Profile } from './types';
 
 const now = new Date('2026-12-08T15:00:00').getTime();
@@ -50,5 +50,29 @@ describe('shareText', () => {
     expect(t).toContain('Glucose: 3.2 mmol/L (LOW)');
     expect(t).toContain('Ketones: not tested');
     expect(t).not.toContain('EARLIER');
+  });
+});
+
+describe('smsText', () => {
+  it('is one short message: latest check plus change since the last one', () => {
+    const t = smsText(
+      [
+        entry(0, 15.2, { kind: 'blood', value: 1.2 }, { doseGiven: 2.5, severity: 'urgent' }),
+        entry(2, 17.8, { kind: 'blood', value: 1.8 }, { doseGiven: 3 }),
+      ],
+      profile,
+      now,
+    );
+    expect(t).toMatch(/^Mia .+ – URGENT: Ketones: give extra insulin\. /);
+    expect(t).toContain('Glucose 15.2 (high, was 17.8), ketones 1.2 (raised, was 1.8).');
+    expect(t).toContain('Gave 2.5 u.');
+    expect(t).toContain('Next check');
+    expect(t).not.toContain('\n');
+    expect(t.length).toBeLessThan(200);
+  });
+
+  it('skips what was not measured', () => {
+    const t = smsText([entry(0, 0, { kind: 'none' }, { title: 'Go to hospital emergency now', severity: 'emergency', recheckMinutes: 0 })], profile, now);
+    expect(t).toMatch(/– EMERGENCY: Go to hospital emergency now\.$/);
   });
 });
