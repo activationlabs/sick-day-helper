@@ -36,7 +36,7 @@ export function episodePoints(log: LogEntry[], current?: Omit<TrendPoint, 't' | 
 /** True if there is at least one glucose or blood ketone value to draw. */
 export const hasReadings = (pts: TrendPoint[]) => pts.some((p) => p.glucose !== null || p.ketones !== null);
 
-/** "6 AM", "12 PM", "6 PM"; midnight shows the day ("Tue"). Ticks fall on local 6-hour marks. */
+/** "9 PM", "10 PM"; midnight shows the day ("Tue"). Ticks fall on the local hour. */
 function tickLabel(t: number) {
   const d = new Date(t);
   if (d.getHours() === 0) return d.toLocaleDateString(undefined, { weekday: 'short' });
@@ -60,8 +60,8 @@ function useWidth<T extends HTMLElement>() {
 
 const M = { l: 30, r: 34, t: 10, b: 22 }; // fixed y-axis gutters (left: scale, right: threshold labels)
 const PAD = { l: 10, r: 28 }; // inside the scrolling plot, so end markers and dose labels aren't clipped
-/** The visible width always shows 36 hours. Older checks scroll off to the left. */
-export const WINDOW_MS = 36 * 3600_000;
+/** The visible width always shows 3 hours. Older checks scroll off to the left. */
+export const WINDOW_MS = 3 * 3600_000;
 /** How far back the chart reaches (a long illness can run for days). */
 export const HISTORY_MS = 7 * 24 * 3600_000;
 
@@ -290,7 +290,7 @@ function Panel({
 
 /**
  * Glucose and ketones over the episode: two small charts sharing one time axis (never a dual axis).
- * Time runs left to right from the first check; the visible width is always 36 hours. When the checks
+ * Time runs left to right from the first check; the visible width is always 3 hours. When the checks
  * span more than that the plot scrolls sideways, opened at the right end so the newest is in view.
  * Both charts scroll together.
  */
@@ -308,11 +308,11 @@ export function TrendCharts({ pts }: { pts: TrendPoint[] }) {
   const plotW = Math.max(xt(tEnd) + PAD.r, viewPlot);
   const ticks: number[] = [];
   const tMax = tEnd + 3600_000; // no labels over the empty future
-  // local 6-hour marks (midnight, 6 AM, noon, 6 PM), stepping by the clock so daylight saving is right
+  // every local hour, stepping by the clock so daylight saving is right
   const d = new Date(t0);
   d.setMinutes(0, 0, 0);
-  d.setHours(Math.ceil((d.getHours() + (t0 > d.getTime() ? 1 : 0)) / 6) * 6);
-  for (; d.getTime() <= tMax; d.setHours(d.getHours() + 6)) {
+  if (d.getTime() < t0) d.setHours(d.getHours() + 1);
+  for (; d.getTime() <= tMax; d.setHours(d.getHours() + 1)) {
     const px = xt(d.getTime());
     if (px > 14 && px < plotW - 14) ticks.push(d.getTime());
   }
