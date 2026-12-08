@@ -103,8 +103,8 @@ export function Check({ profile, plan, log, onSave, onEditSetup }: Props) {
   // Something entered and not saved yet: an app update must ask before reloading.
   const entering = step !== 'flags' || flags.length > 0 || glucose !== '' || kBlood !== '' || doseGiven !== '' || note !== '';
   useEffect(() => {
-    setBusy(entering);
-    return () => setBusy(false);
+    setBusy('check', entering);
+    return () => setBusy('check', false);
   }, [entering]);
 
   const ketones: KetoneReading =

@@ -5,6 +5,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Call000 } from './components/Call000';
 import { Check } from './components/Check';
+import { Feedback } from './components/Feedback';
 import { HelpTip } from './components/HelpTip';
 import { Log, NextCheck } from './components/Log';
 import { Setup } from './components/Setup';
@@ -152,6 +153,8 @@ export default function App() {
           </HelpTip>
         </p>
       </main>
+
+      <Feedback screen={tab} />
 
       {updateReady && (
         <div role="alertdialog" aria-label="New version available" className="fixed inset-x-0 bottom-20 z-30 mx-auto max-w-xl px-4 pb-[env(safe-area-inset-bottom)]">

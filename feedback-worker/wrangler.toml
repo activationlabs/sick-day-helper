@@ -1,0 +1,23 @@
+# Sick Day Helper feedback Worker. Deploy: see feedback-worker/README.md
+name = "sickday-feedback"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = false
+routes = [{ pattern = "sickday-feedback.activationlabs.au", custom_domain = true }]
+
+[vars]
+ALLOWED_ORIGINS = "https://sickday-beta.activationlabs.au"
+FEEDBACK_FROM = "noreply@feedback.activationlabs.au"
+FEEDBACK_TO = "" # team inbox: must be a verified destination address in Cloudflare Email Routing
+
+[[kv_namespaces]]
+binding = "FEEDBACK"
+id = "REPLACE_WITH_KV_ID" # wrangler kv namespace create sickday-feedback
+
+[[send_email]]
+name = "EMAIL"
+
+[[ratelimits]]
+name = "LIMIT"
+namespace_id = "1001"
+simple = { limit = 5, period = 60 }

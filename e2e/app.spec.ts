@@ -204,7 +204,7 @@ test.describe('danger signs', () => {
     await page.getByRole('button', { name: /Stomach pain/ }).click();
     await whatToDo(page);
     await expect(main(page)).toContainText('Danger sign: Stomach pain.');
-    await page.getByRole('button', { name: 'Back' }).click();
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
     await expect(page.getByText('Which ones?')).toBeVisible();
     await expect(page.getByRole('button', { name: /Stomach pain/ })).toHaveAttribute('aria-pressed', 'true');
   });
@@ -221,7 +221,7 @@ test.describe('danger signs', () => {
   test('Back from “Which ones?” returns to the question', async ({ page }) => {
     await start(page);
     await page.getByRole('button', { name: 'Yes', exact: true }).click();
-    await page.getByRole('button', { name: 'Back' }).click();
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
     await expect(page.getByText('Any danger signs?')).toBeVisible();
     await expect(page.getByRole('button', { name: 'No', exact: true })).toBeVisible();
   });
@@ -371,14 +371,14 @@ test.describe('glucose and ketones', () => {
   test('Back from numbers returns to danger signs', async ({ page }) => {
     await start(page);
     await answerNo(page);
-    await page.getByRole('button', { name: 'Back' }).click();
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
     await expect(page.getByText('Any danger signs?')).toBeVisible();
   });
 
   test('Back from result returns to numbers with values kept', async ({ page }) => {
     await start(page);
     await runCheck(page, '12', '0.9');
-    await page.getByRole('button', { name: 'Back' }).click();
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
     await expect(page.getByLabel('Glucose')).toHaveValue('12');
     await expect(page.getByLabel('Blood ketones')).toHaveValue('0.9');
   });
@@ -977,4 +977,116 @@ test('version checks go to the network and are not kept in the offline cache', a
   const keys = await page.evaluate(async () => (await (await caches.open('sickday-v1')).keys()).map((r) => r.url));
   expect(keys.some((k) => k.includes('?v='))).toBe(false);
   expect(keys.some((k) => /assets\/index-[\w-]+\.js$/.test(k))).toBe(true);
+});
+
+/* ---------------- feedback ---------------- */
+
+test.describe('feedback', () => {
+  type Sent = { note: string; category: string | null; contact: string; screenshot: string | null; context: Record<string, unknown> };
+  /** Fake feedback Worker: records what the app sends; `fail` makes it answer 500. */
+  const worker = async (page: Page, opts: { fail?: () => boolean } = {}) => {
+    const got: Sent[] = [];
+    await page.route('https://feedback.test/**', async (route) => {
+      const req = route.request();
+      const cors = {
+        'access-control-allow-origin': '*',
+        'access-control-allow-headers': 'content-type',
+        'access-control-allow-methods': 'POST, OPTIONS',
+      };
+      if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+      if (opts.fail?.()) return route.fulfill({ status: 500, headers: cors, body: 'nope' });
+      got.push(JSON.parse(req.postData() ?? '{}'));
+      await route.fulfill({ status: 200, headers: cors, body: '{"ok":true}' });
+    });
+    return got;
+  };
+  const sheet = (page: Page) => page.getByRole('dialog', { name: 'Send feedback' });
+
+  test('bookmark on every tab → screenshot + note → sent to the team, with a thank-you', async ({ page }) => {
+    const got = await worker(page);
+    await start(page);
+    for (const tab of ['Log', 'Setup', 'Check']) {
+      await page.getByRole('button', { name: tab, exact: true }).click();
+      await expect(page.getByRole('button', { name: 'Send feedback' })).toBeVisible();
+    }
+    await page.getByRole('button', { name: 'Send feedback' }).click();
+    await expect(sheet(page)).toBeVisible();
+    await expect(sheet(page).getByRole('img', { name: 'Screenshot of the app' })).toBeVisible();
+    await expect(sheet(page).getByRole('button', { name: 'Send' })).toBeDisabled();
+    await sheet(page).getByRole('button', { name: 'Confusing' }).click();
+    await sheet(page).getByLabel('Your feedback').fill('The ketone box was hard to find');
+    await sheet(page).getByRole('button', { name: 'Send' }).click();
+    await expect(page.getByText('Thanks for the feedback!')).toBeVisible();
+    await expect(sheet(page)).toHaveCount(0, { timeout: 5000 });
+
+    expect(got).toHaveLength(1);
+    expect(got[0].note).toBe('The ketone box was hard to find');
+    expect(got[0].category).toBe('confusing');
+    expect(got[0].screenshot).toMatch(/^data:image\/jpeg;base64,/);
+    expect(got[0].context).toMatchObject({ screen: 'check', theme: 'light' });
+    expect(String(got[0].context.build)).toMatch(/^index-/);
+    // analytics only says that feedback was sent, never what it said
+    const ev = events(page).find((e) => e.event === 'feedback_sent')!;
+    expect(ev.properties).toMatchObject({ category: 'confusing', has_screenshot: true, note_length: '<50' });
+    expect(JSON.stringify(events(page))).not.toContain('ketone box');
+  });
+
+  test('screenshot can be left out', async ({ page }) => {
+    const got = await worker(page);
+    await start(page);
+    await page.getByRole('button', { name: 'Send feedback' }).click();
+    await sheet(page).getByRole('button', { name: 'Remove screenshot' }).click();
+    await expect(sheet(page)).toContainText('Screenshot left out');
+    await sheet(page).getByLabel('Your feedback').fill('Love the reminders');
+    await sheet(page).getByLabel('Email for a reply (optional)').fill('parent@example.com');
+    await sheet(page).getByRole('button', { name: 'Send' }).click();
+    await expect(page.getByText('Thanks for the feedback!')).toBeVisible();
+    expect(got[0].screenshot).toBeNull();
+    expect(got[0].contact).toBe('parent@example.com');
+  });
+
+  test('sending fails → message, the note is kept, retry works', async ({ page }) => {
+    let fail = true;
+    const got = await worker(page, { fail: () => fail });
+    await start(page);
+    (page as unknown as { _errors: string[] })._errors.length = 0;
+    await page.getByRole('button', { name: 'Send feedback' }).click();
+    await sheet(page).getByLabel('Your feedback').fill('Crashed when saving');
+    await sheet(page).getByRole('button', { name: 'Send' }).click();
+    await expect(sheet(page).getByRole('alert')).toContainText('Couldn’t send');
+    await expect(sheet(page).getByLabel('Your feedback')).toHaveValue('Crashed when saving');
+    fail = false;
+    await sheet(page).getByRole('button', { name: 'Send' }).click();
+    await expect(page.getByText('Thanks for the feedback!')).toBeVisible();
+    expect(got).toHaveLength(1);
+    // the failed request is logged by the browser; that's expected here
+    (page as unknown as { _errors: string[] })._errors.length = 0;
+  });
+
+  test('closing keeps the draft; the bookmark can be dragged out of the way', async ({ page }) => {
+    await worker(page);
+    await start(page);
+    const tab = page.getByRole('button', { name: 'Send feedback' });
+    await tab.click();
+    await sheet(page).getByLabel('Your feedback').fill('half a thought');
+    await sheet(page).getByRole('button', { name: 'Close' }).click();
+    await expect(sheet(page)).toHaveCount(0);
+    await tab.click();
+    await expect(sheet(page).getByLabel('Your feedback')).toHaveValue('half a thought');
+    await page.keyboard.press('Escape');
+    await expect(sheet(page)).toHaveCount(0);
+    await expect(tab).toHaveCSS('opacity', '1');
+    await page.waitForTimeout(350); // bookmark slides back in
+
+    const before = (await tab.boundingBox())!;
+    await page.mouse.move(before.x + 15, before.y + 40);
+    await page.mouse.down();
+    await page.mouse.move(before.x + 15, before.y - 160, { steps: 8 });
+    await page.mouse.up();
+    const after = (await tab.boundingBox())!;
+    expect(before.y - after.y).toBeGreaterThan(140);
+    await expect(sheet(page)).toHaveCount(0); // a drag doesn't open it
+    await page.reload();
+    expect(Math.abs((await tab.boundingBox())!.y - after.y)).toBeLessThan(3); // remembered
+  });
 });

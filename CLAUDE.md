@@ -42,11 +42,14 @@ Secrets come from 1Password through a service account, never from chat or files 
 - The same Cloudflare token is used by Terraform in `activationlabs/infra` for the iworld and matterbook records,
   tunnels and Access apps. Don't touch those records; change them through that repo.
 - activationlabs.au itself is the company website. Never point the bare domain at this app.
+- activationlabs.au email is Google Workspace (root MX → Google). Never enable Cloudflare Email Routing on the root
+  domain; feedback email uses the `feedback.activationlabs.au` subdomain.
 
 ## Build-time settings (repo variables used by the deploy workflow)
 
 - `POSTHOG_KEY` / `POSTHOG_HOST`: anonymous analytics and error tracking (off when unset).
 - `DEMO_MODE=false`: makes "Call 000" really dial. Unset means the demo popup.
+- `FEEDBACK_URL`: the feedback Worker (`feedback-worker/`, see its README). Unset hides the Feedback bookmark.
 
 ## Clinical rules
 

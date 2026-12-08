@@ -8,10 +8,11 @@
 /** The build a page runs, e.g. "assets/index-BulkAKkB.js". */
 export const buildOf = (html: string) => html.match(/assets\/index-[\w-]+\.js/)?.[0] ?? null;
 
-let busy = false;
-/** Set while the user is in the middle of something a reload would throw away. */
-export const setBusy = (b: boolean) => {
-  busy = b;
+const busy = new Set<string>();
+/** Mark (by key, e.g. "check", "feedback") that the user is in the middle of something a reload would throw away. */
+export const setBusy = (key: string, b: boolean) => {
+  if (b) busy.add(key);
+  else busy.delete(key);
 };
 
 const RELOADED_FOR = 'sickday.reloaded-for';
@@ -54,12 +55,19 @@ export function installUpdateCheck(onAsk: (reload: () => void) => void) {
     }
     if (!latest || latest === current) return;
     // Already reloaded once for this build but still got the old page (CDN catching up): don't loop.
-    if (sessionStorage.getItem(RELOADED_FOR) === latest) return;
+    const session = (() => {
+      try {
+        return sessionStorage;
+      } catch {
+        return null; // storage blocked
+      }
+    })();
+    if (!session || session.getItem(RELOADED_FOR) === latest) return; // without a record, never risk a loop
     const reload = () => {
-      sessionStorage.setItem(RELOADED_FOR, latest);
+      session.setItem(RELOADED_FOR, latest);
       location.reload();
     };
-    if (busy) onAsk(reload);
+    if (busy.size) onAsk(reload);
     else reload();
   };
 

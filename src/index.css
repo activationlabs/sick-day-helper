@@ -156,3 +156,47 @@
     -webkit-touch-callout: default;
   }
 }
+
+/* ---------------- feedback ---------------- */
+.feedback-tab {
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 7px 50%); /* bookmark notch */
+  border-radius: 10px 0 0 10px;
+}
+.feedback-tab-hello { animation: feedback-hello 1.6s cubic-bezier(.3, 1.4, .5, 1) 1.2s 2; }
+@keyframes feedback-hello {
+  0%, 100% { translate: 6px 0; }
+  30% { translate: -6px 0; }
+  55% { translate: 2px 0; }
+}
+.feedback-flash { animation: feedback-flash 380ms ease-out forwards; }
+@keyframes feedback-flash {
+  0% { opacity: 0; }
+  15% { opacity: .85; }
+  100% { opacity: 0; }
+}
+.feedback-sheet-in { animation: feedback-sheet-in 420ms cubic-bezier(.2, .9, .25, 1) both; }
+.feedback-sheet-out { animation: feedback-sheet-out 240ms cubic-bezier(.4, 0, 1, 1) both; }
+@keyframes feedback-sheet-in { from { transform: translateY(100%); } to { transform: translateY(0); } }
+@keyframes feedback-sheet-out { from { transform: translateY(0); } to { transform: translateY(100%); } }
+.feedback-chip { animation: feedback-rise 360ms cubic-bezier(.2, .9, .3, 1.2) both; }
+.feedback-rise { animation: feedback-rise 420ms cubic-bezier(.2, .9, .3, 1) both; }
+@keyframes feedback-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.feedback-thumb-land { animation: feedback-land 420ms cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes feedback-land { 0% { rotate: -3deg; scale: 1; } 40% { rotate: 2deg; scale: 1.06; } 100% { rotate: 0deg; scale: 1; } }
+.feedback-pop { animation: feedback-pop 300ms cubic-bezier(.3, 1.8, .5, 1) both; }
+@keyframes feedback-pop { from { transform: scale(0); } to { transform: scale(1); } }
+.feedback-shake { animation: feedback-shake 400ms ease-in-out; }
+@keyframes feedback-shake { 20%, 60% { translate: -6px 0; } 40%, 80% { translate: 6px 0; } }
+button:not(:disabled):active .feedback-send-icon { transform: translate(3px, -3px) rotate(8deg); transition: transform 150ms; }
+.feedback-check-circle { transform-origin: center; animation: feedback-pop 420ms cubic-bezier(.3, 1.6, .5, 1) both; }
+.feedback-check-mark { stroke-dasharray: 40; stroke-dashoffset: 40; animation: feedback-draw 360ms 260ms ease-out forwards; }
+@keyframes feedback-draw { to { stroke-dashoffset: 0; } }
+.feedback-heart { opacity: 0; animation: feedback-burst 900ms ease-out both; }
+@keyframes feedback-burst {
+  0% { opacity: 0; transform: translate(-50%, -50%) rotate(var(--a)) translateX(0) scale(.4); }
+  30% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -50%) rotate(var(--a)) translateX(54px) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  [class*='feedback-'] { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important; }
+}

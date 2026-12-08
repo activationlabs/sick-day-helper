@@ -14,9 +14,9 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   webServer: {
-    // Analytics on, pointed at a fake host the tests intercept.
+    // Analytics and feedback pointed at fake hosts the tests intercept.
     command:
-      'VITE_POSTHOG_KEY=phc_e2e VITE_POSTHOG_HOST=https://analytics.test npm run build && npx vite preview --port 5174 --strictPort',
+      'VITE_POSTHOG_KEY=phc_e2e VITE_POSTHOG_HOST=https://analytics.test VITE_FEEDBACK_URL=https://feedback.test npm run build && npx vite preview --port 5174 --strictPort',
     url: 'http://localhost:5174',
     reuseExistingServer: false,
   },
