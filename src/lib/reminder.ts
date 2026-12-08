@@ -15,8 +15,8 @@ export interface Reminder {
 export function reminderFor(due: number, name: string): Reminder {
   return {
     due,
-    title: `Sick day check${name.trim() ? `: ${name.trim()}` : ''}`,
-    details: `Check glucose and ketones, then open Sick Day Helper: ${APP_URL}`,
+    title: name.trim() ? `Check ${name.trim()}’s glucose & ketones` : 'Check glucose & ketones',
+    details: `Then enter the results in Sick Day Helper to see what to do next: ${APP_URL}`,
   };
 }
 

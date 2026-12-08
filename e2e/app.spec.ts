@@ -483,7 +483,7 @@ test.describe('log', () => {
     await page.getByRole('button', { name: 'Remind me' }).click();
     const google = await page.getByRole('link', { name: 'Google Calendar' }).getAttribute('href');
     expect(google).toContain('calendar.google.com');
-    expect(google).toContain('text=Sick%20day%20check%3A%20Sam');
+    expect(decodeURIComponent(google!)).toContain('text=Check Sam’s glucose & ketones');
     expect(google).toMatch(/dates=\d{8}T\d{6}Z\/\d{8}T\d{6}Z/);
     const [download] = await Promise.all([
       page.waitForEvent('download'),
@@ -491,7 +491,7 @@ test.describe('log', () => {
     ]);
     expect(download.suggestedFilename()).toBe('sick-day-check.ics');
     const ics = await (await import('node:fs/promises')).readFile((await download.path())!, 'utf8');
-    expect(ics).toContain('SUMMARY:Sick day check: Sam');
+    expect(ics).toContain('SUMMARY:Check Sam’s glucose & ketones');
     expect(ics).toContain('BEGIN:VALARM');
     expect(ics).toContain('TRIGGER:PT0M');
     await expect(page.getByRole('button', { name: 'Added' })).toBeVisible();
