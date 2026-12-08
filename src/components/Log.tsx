@@ -154,7 +154,7 @@ export function Log({ log, setLog, profile }: { log: LogEntry[]; setLog: (l: Log
       )}
       <Card>
         <CardContent className="grid gap-2">
-          <div className="text-sm font-medium">Send to team / carer</div>
+          <div className="text-sm font-medium">Send sick day log</div>
           <div className="grid grid-cols-3 gap-2">
             <Button asChild className="h-12">
               <a href={mailtoHref(profile.carerEmail, subject, text)} onClick={() => track('log_shared', { via: 'email', entries: log.length })}>
