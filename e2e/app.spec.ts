@@ -657,12 +657,14 @@ test.describe('trend chart', () => {
           atRightEnd: Math.abs(el.scrollLeft + el.clientWidth - el.scrollWidth) <= 1,
           scrollLeft: el.scrollLeft,
           firstFromLeft: dots[0].left - box.left,
+          lastFromRight: box.right - dots.at(-1)!.right,
+          gaps: dots.slice(1).map((d, i) => Math.round(d.left + d.width / 2 - (dots[i].left + dots[i].width / 2))),
           newestVisible: dots.at(-1)!.right <= box.right + 1 && dots.at(-1)!.left >= box.left - 1,
         };
       }),
     );
 
-  test('few checks: starts at the left edge, fills the width, no sideways scroll', async ({ page }) => {
+  test('few checks: plotted from the left at an even step, newest not pushed to the right edge', async ({ page }) => {
     const now = Date.now();
     await start(page, {}, { 'sickday.log.v1': [entry(now, 2, 15, 1.1), entry(now, 4, 17, 1.6)] });
     await runCheck(page, '12', '0.8');
@@ -670,6 +672,8 @@ test.describe('trend chart', () => {
     for (const c of await chartState(page)) {
       expect(c.scrollable).toBe(false);
       expect(c.firstFromLeft).toBeLessThan(16); // oldest check at the left
+      expect(c.lastFromRight).toBeGreaterThan(60); // three checks don't stretch across the chart
+      expect(new Set(c.gaps).size).toBe(1); // even spacing
       expect(c.newestVisible).toBe(true);
     }
     await expect(page.locator('.lucide-chevron-left')).toHaveCount(0);
@@ -724,8 +728,8 @@ test.describe('trend chart', () => {
 
     // tap a point → value shown
     await g.scrollIntoViewIfNeeded();
-    const box = (await g.boundingBox())!;
-    await page.touchscreen.tap(box.x + box.width - 40, box.y + box.height / 2);
+    const box = (await g.locator('circle[r="6"]').boundingBox())!; // the current reading
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + 60);
     await expect(main(page)).toContainText('Now · 11.2 mmol/L');
 
     // Log tab shows the chart too

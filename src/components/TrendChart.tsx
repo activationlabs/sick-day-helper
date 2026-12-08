@@ -53,12 +53,12 @@ function useWidth<T extends HTMLElement>() {
 
 const M = { l: 30, r: 34, t: 10, b: 22 }; // fixed y-axis gutters (left: scale, right: threshold labels)
 const PAD = { l: 10, r: 28 }; // inside the scrolling plot, so end markers and dose labels aren't clipped
-/** Narrowest time scale before the chart scrolls sideways: 48 px per hour. */
-const MIN_PX_PER_MS = 48 / 3600_000;
+/** Each check gets the same step, left to right, like a logbook. Past the width, the plot scrolls. */
+const STEP = 72;
 const LABEL_GAP = 58; // px between time labels
 
 interface Scale {
-  x: (t: number) => number;
+  x: (i: number) => number; // by check index
   plotW: number; // full (scrollable) plot width
 }
 
@@ -104,15 +104,15 @@ function Panel({
     p: TrendPoint;
     v: number;
   }[];
-  const path = series.map((d, k) => `${k ? 'L' : 'M'}${x(d.p.t).toFixed(1)},${y(d.v).toFixed(1)}`).join('');
+  const path = series.map((d, k) => `${k ? 'L' : 'M'}${x(d.i).toFixed(1)},${y(d.v).toFixed(1)}`).join('');
   const last = series.at(-1);
   const act = active !== null ? series.find((d) => d.i === active) : undefined;
 
   // Time labels: always the newest, then older ones right-to-left where there is room.
   const labelled: number[] = [];
   for (let i = pts.length - 1; i >= 0; i--) {
-    const px = x(pts[i].t);
-    if (!labelled.length || x(pts[labelled.at(-1)!].t) - px >= LABEL_GAP) labelled.push(i);
+    const px = x(i);
+    if (!labelled.length || x(labelled.at(-1)!) - px >= LABEL_GAP) labelled.push(i);
   }
 
   // nearest point by x for tap / hover
@@ -121,7 +121,7 @@ function Panel({
     let best: number | null = null;
     let bd = Infinity;
     for (const d of series) {
-      const dist = Math.abs(x(d.p.t) - px);
+      const dist = Math.abs(x(d.i) - px);
       if (dist < bd) {
         bd = dist;
         best = d.i;
@@ -174,7 +174,7 @@ function Panel({
             ))}
             <line x1={0} x2={plotW} y1={plotB} y2={plotB} className="stroke-border" />
 
-            {act && <line x1={x(act.p.t)} x2={x(act.p.t)} y1={M.t} y2={plotB} className="stroke-foreground/30" />}
+            {act && <line x1={x(act.i)} x2={x(act.i)} y1={M.t} y2={plotB} className="stroke-foreground/30" />}
 
             {series.length > 1 && (
               <path d={path} fill="none" strokeWidth={2} strokeLinejoin="round" className={stroke} />
@@ -182,7 +182,7 @@ function Panel({
             {series.map((d) => (
               <circle
                 key={d.i}
-                cx={x(d.p.t)}
+                cx={x(d.i)}
                 cy={y(d.v)}
                 r={d.p.now ? 6 : 4}
                 strokeWidth={2}
@@ -191,7 +191,7 @@ function Panel({
             ))}
             {last?.p.now && (
               <circle
-                cx={x(last.p.t)}
+                cx={x(last.i)}
                 cy={y(last.v)}
                 r={10}
                 fill="none"
@@ -206,13 +206,13 @@ function Panel({
                   p.dose && (
                     <g key={`d${i}`}>
                       <path
-                        d={`M${x(p.t) - 5},${plotB + 16} L${x(p.t) + 5},${plotB + 16} L${x(p.t)},${plotB + 8} Z`}
+                        d={`M${x(i) - 5},${plotB + 16} L${x(i) + 5},${plotB + 16} L${x(i)},${plotB + 8} Z`}
                         className="fill-violet-600 dark:fill-violet-400"
                       />
                       <text
-                        x={x(p.t) > plotW - 36 ? x(p.t) - 8 : x(p.t) + 8}
+                        x={x(i) > plotW - 36 ? x(i) - 8 : x(i) + 8}
                         y={plotB + 16}
-                        textAnchor={x(p.t) > plotW - 36 ? 'end' : 'start'}
+                        textAnchor={x(i) > plotW - 36 ? 'end' : 'start'}
                         className="fill-muted-foreground text-[11px]"
                       >
                         {p.dose}u
@@ -222,7 +222,7 @@ function Panel({
               )}
 
             {labelled.map((i) => {
-              const px = x(pts[i].t);
+              const px = x(i);
               const anchor = px < 24 ? 'start' : px > plotW - 24 ? 'end' : 'middle';
               return (
                 <text key={`t${i}`} x={px} y={H - 4} textAnchor={anchor} className="fill-muted-foreground text-[11px]">
@@ -275,8 +275,8 @@ function Panel({
 
 /**
  * Glucose and ketones over the episode: two small charts sharing one time axis (never a dual axis).
- * Time runs left to right from the first check. Few checks stretch to fill the width; many checks
- * scroll sideways, opened at the right end so the newest is in view. Both charts scroll together.
+ * Checks are plotted left to right at an even step, oldest first. When they run past the width the
+ * plot scrolls sideways, opened at the right end so the newest is in view. Both charts scroll together.
  */
 export function TrendCharts({ pts }: { pts: TrendPoint[] }) {
   const [ref, w] = useWidth<HTMLDivElement>();
@@ -284,13 +284,10 @@ export function TrendCharts({ pts }: { pts: TrendPoint[] }) {
   const scrollers = useRef<Set<HTMLDivElement>>(new Set());
   const [moreLeft, setMoreLeft] = useState(false);
 
-  const t0 = pts[0]?.t ?? 0;
-  const span = (pts.at(-1)?.t ?? 0) - t0;
-  const avail = Math.max(w - M.l - M.r - PAD.l - PAD.r, 1);
-  const pxPerMs = span > 0 ? Math.max(avail / span, MIN_PX_PER_MS) : 0;
+  const viewPlot = Math.max(w - M.l - M.r, 1);
   const scale: Scale = {
-    x: (t) => PAD.l + (t - t0) * pxPerMs,
-    plotW: Math.max(PAD.l + span * pxPerMs + PAD.r, avail + PAD.l + PAD.r),
+    x: (i) => PAD.l + i * STEP,
+    plotW: Math.max(PAD.l + Math.max(pts.length - 1, 0) * STEP + PAD.r, viewPlot),
   };
 
   // Open at the newest data (right end) whenever the data or width changes.
