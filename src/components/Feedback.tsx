@@ -79,6 +79,8 @@ function FeedbackBookmark({ screen }: { screen: string }) {
 
   const start = useCallback(async () => {
     if (phase !== 'closed') return;
+    setShot(null);
+    setKeepShot(true);
     setPhase('capturing');
     track('feedback_opened', { screen });
     const img = await captureScreen();
@@ -250,8 +252,19 @@ function FeedbackBookmark({ screen }: { screen: string }) {
                     maxLength={4000}
                     className="min-h-28 flex-1 resize-none rounded-xl border border-input bg-transparent px-3 py-2.5 text-base outline-none transition-[border-color,box-shadow] placeholder:text-muted-foreground focus-visible:border-violet-500 focus-visible:ring-3 focus-visible:ring-violet-500/20"
                   />
-                  {shot && (
-                    <div className="relative w-[4.5rem] shrink-0 self-start pt-1">
+                  {/* The thumbnail slot is there from the first frame (placeholder while capturing, or if the
+                      capture failed) so the sheet never changes height when the shot arrives. */}
+                  <div className="relative w-[4.5rem] shrink-0 self-start pt-1">
+                    {!shot ? (
+                      <div
+                        aria-hidden
+                        data-testid="shot-placeholder"
+                        className={cn('grid w-full place-items-center rounded-xl bg-muted ring-1 ring-black/5', phase === 'capturing' && 'animate-pulse')}
+                        style={{ aspectRatio: `${innerWidth} / ${innerHeight}` }}
+                      >
+                        {phase !== 'capturing' && <ImageOff className="size-5 text-muted-foreground" />}
+                      </div>
+                    ) : (
                       <button
                         type="button"
                         aria-label={keepShot ? 'View screenshot' : 'Add the screenshot back'}
@@ -269,27 +282,27 @@ function FeedbackBookmark({ screen }: { screen: string }) {
                           </span>
                         )}
                       </button>
-                      {keepShot && (
-                        <button
-                          type="button"
-                          aria-label="Remove screenshot"
-                          onClick={() => setKeepShot(false)}
-                          style={{ animationDelay: '480ms' }}
-                          className="feedback-pop absolute -top-1 -right-2 grid size-6 place-items-center rounded-full bg-foreground text-background shadow ring-2 ring-background transition-transform active:scale-90"
-                        >
-                          <X className="size-3.5" />
-                        </button>
-                      )}
-                    </div>
-                  )}
+                    )}
+                    {shot && keepShot && (
+                      <button
+                        type="button"
+                        aria-label="Remove screenshot"
+                        onClick={() => setKeepShot(false)}
+                        style={{ animationDelay: '480ms' }}
+                        className="feedback-pop absolute -top-1 -right-2 grid size-6 place-items-center rounded-full bg-foreground text-background shadow ring-2 ring-background transition-transform active:scale-90"
+                      >
+                        <X className="size-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
-                {shot && (
-                  <p className="-mt-2 text-xs text-muted-foreground">
-                    {keepShot
+                <p className="-mt-2 text-xs text-muted-foreground">
+                  {!shot && phase !== 'capturing'
+                    ? 'Couldn’t capture the screen this time. Your note still goes to the team.'
+                    : keepShot
                       ? 'The screenshot shows this screen, which may include names and readings. Tap × to leave it out.'
                       : 'Screenshot left out. Tap it to add it back.'}
-                  </p>
-                )}
+                </p>
 
                 <input
                   type="email"

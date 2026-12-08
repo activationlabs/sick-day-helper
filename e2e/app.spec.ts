@@ -1031,6 +1031,28 @@ test.describe('feedback', () => {
     expect(JSON.stringify(events(page))).not.toContain('ketone box');
   });
 
+  test('the sheet keeps one height while the screenshot loads', async ({ page }) => {
+    await worker(page);
+    await start(page);
+    // sample the sheet's height every frame from the moment it appears
+    await page.evaluate(() => {
+      const w = window as unknown as { heights: number[] };
+      w.heights = [];
+      const tick = () => {
+        const d = document.querySelector<HTMLElement>('[role="dialog"]');
+        if (d) w.heights.push(d.offsetHeight);
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await page.getByRole('button', { name: 'Send feedback' }).click();
+    await expect(sheet(page).getByRole('button', { name: 'View screenshot' })).toBeVisible();
+    await page.waitForTimeout(300);
+    const heights = await page.evaluate(() => (window as unknown as { heights: number[] }).heights);
+    expect(heights.length).toBeGreaterThan(3);
+    expect(new Set(heights).size).toBe(1);
+  });
+
   test('screenshot can be left out', async ({ page }) => {
     const got = await worker(page);
     await start(page);
