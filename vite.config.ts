@@ -12,6 +12,6 @@ export default defineConfig({
     alias: { '@': path.resolve(import.meta.dirname, './src') },
   },
   test: {
-    include: ['src/**/*.test.ts', 'feedback-worker/src/**/*.test.ts'], // e2e/ is run by Playwright
+    include: ['src/**/*.test.ts', 'feedback-worker/src/**/*.test.ts', 'feedback-apps-script/*.test.ts'], // e2e/ is run by Playwright
   },
 })

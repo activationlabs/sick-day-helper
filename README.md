@@ -13,7 +13,7 @@ A free, mobile-first web app for parents of children with type 1 diabetes. When 
 7. Sends the log to a carer by **email** (Gmail app / Gmail web, or the phone's mail app): the whole record of the last 7 days, oldest check first, with a summary and how to read it, with optional saved recipients.
 8. Installs to the home screen and **works offline** (manifest + `public/sw.js`).
 9. **Updates itself**: when the app comes back to the screen (and every 30 min) it checks for a newer deploy and refreshes, or asks with “Refresh now” if a check is half entered (`src/lib/update.ts`).
-10. **Feedback** bookmark on the right edge (drag to move): captures the screen, takes a note, and sends it to the team through the `feedback-worker/` Cloudflare Worker. Hidden until `FEEDBACK_URL` is set.
+10. **Feedback** tab on the right edge (drag to move): captures the screen, takes a note, and emails it to the team through a Google Apps Script web app (`feedback-apps-script/`) or the Cloudflare Worker (`feedback-worker/`). Hidden until `FEEDBACK_URL` is set.
 
 Personal and health data stay on the device (localStorage). No backend, no accounts. Anonymous usage events only (below).
 

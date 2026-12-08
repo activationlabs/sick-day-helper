@@ -49,7 +49,8 @@ Secrets come from 1Password through a service account, never from chat or files 
 
 - `POSTHOG_KEY` / `POSTHOG_HOST`: anonymous analytics and error tracking (off when unset).
 - `DEMO_MODE=false`: makes "Call 000" really dial. Unset means the demo popup.
-- `FEEDBACK_URL`: the feedback Worker (`feedback-worker/`, see its README). Unset hides the Feedback bookmark.
+- `FEEDBACK_URL`: the feedback receiver. An Apps Script `/exec` URL (`feedback-apps-script/`, the current plan) or the
+  Cloudflare Worker (`feedback-worker/`); see each README. Unset hides the Feedback tab.
 
 ## Clinical rules
 
