@@ -8,7 +8,7 @@ routes = [{ pattern = "sickday-feedback.activationlabs.au", custom_domain = true
 [vars]
 ALLOWED_ORIGINS = "https://sickday-beta.activationlabs.au"
 FEEDBACK_FROM = "noreply@feedback.activationlabs.au"
-FEEDBACK_TO = "" # team inbox: must be a verified destination address in Cloudflare Email Routing
+# FEEDBACK_TO (team inbox, a verified destination address) is a secret, not in git: wrangler secret put FEEDBACK_TO
 
 [[kv_namespaces]]
 binding = "FEEDBACK"
