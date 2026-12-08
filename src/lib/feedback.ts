@@ -2,7 +2,7 @@
  * Sends user feedback (a note, optional category, optional screenshot, optional reply email) to the feedback
  * Worker (`feedback-worker/`), which emails it to the team. Nothing is sent until the user taps Send.
  */
-/** The feedback Worker's address (repo variable FEEDBACK_URL). Unset: the Feedback bookmark is hidden. */
+/** The feedback Worker's address (repo variable FEEDBACK_URL). Unset: the Feedback bookmark is hidden. "demo": shown, sending is simulated (demo artifact). */
 export const FEEDBACK_URL = ((import.meta.env.VITE_FEEDBACK_URL as string | undefined) ?? '').replace(/\/$/, '');
 
 export const CATEGORIES = [
@@ -26,6 +26,7 @@ export const buildId = () =>
   document.querySelector('script[type="module"][src*="assets/index-"]')?.getAttribute('src')?.match(/index-[\w-]+/)?.[0] ?? 'dev';
 
 export async function sendFeedback(f: Feedback, timeoutMs = 20_000): Promise<void> {
+  if (FEEDBACK_URL === 'demo') return new Promise((r) => setTimeout(r, 900)); // demo artifact: pretend
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
