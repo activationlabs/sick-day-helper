@@ -369,7 +369,7 @@ test.describe('log', () => {
     await page.getByPlaceholder('Note (optional)').fill('Changed pod');
     await page.getByRole('button', { name: 'Save' }).click();
 
-    await expect(page.getByRole('button', { name: /Share with team/ })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Email' })).toBeVisible();
     await expect(main(page)).toContainText('Changed pod');
     await expect(main(page)).toContainText('3 u');
     await expect(main(page)).toContainText('Next check in');
@@ -395,7 +395,7 @@ test.describe('log', () => {
     await page.getByRole('button', { name: 'Yes', exact: true }).click();
     await whatToDo(page);
     await page.getByRole('button', { name: 'Save' }).click();
-    const card = main(page).locator('[data-slot=card]').first();
+    const card = main(page).locator('[data-slot=card]').filter({ hasText: 'Glucose' }).first();
     await expect(card).toContainText('Glucose—');
   });
 
@@ -427,7 +427,7 @@ test.describe('log', () => {
     await runCheck(page, '9', '0.2');
     await page.getByRole('button', { name: 'Save' }).click();
     await page.evaluate(() => Object.defineProperty(navigator, 'share', { value: undefined }));
-    await page.getByRole('button', { name: /Share with team/ }).click();
+    await page.getByRole('button', { name: 'Copy' }).click();
     await expect(page.getByRole('button', { name: /Copied/ })).toBeVisible();
     const text = await page.evaluate(() => navigator.clipboard.readText());
     expect(text).toContain('Sick day update: Sam');
@@ -436,7 +436,20 @@ test.describe('log', () => {
     expect(text).toContain('Ketones: 0.2 mmol/L blood (normal)');
     expect(text).toContain('HOW TO READ THIS');
     expect(text).toContain('Diabetes team: 03 9000 0000');
-    expect(text).toContain('https://sickday-beta.activationlabs.au');
+    expect(text).toContain('Sent from Sick Day Helper: https://sickday-beta.activationlabs.au');
+    expect(text).not.toContain('guide only');
+  });
+
+  test('Email and Text open the mail / messages app with the log filled in', async ({ page }) => {
+    await start(page);
+    await runCheck(page, '9', '0.2');
+    await page.getByRole('button', { name: 'Save' }).click();
+    const mail = await page.getByRole('link', { name: 'Email' }).getAttribute('href');
+    expect(mail).toMatch(/^mailto:\?subject=Sick%20day%20update%3A%20Sam&body=/);
+    expect(decodeURIComponent(mail!.split('body=')[1])).toContain('Glucose: 9 mmol/L (above range)\r\n');
+    const sms = await page.getByRole('link', { name: 'Text' }).getAttribute('href');
+    expect(sms).toMatch(/^sms:\?&body=/);
+    expect(decodeURIComponent(sms!.split('body=')[1])).toContain('Sick day update: Sam');
   });
 });
 
@@ -594,7 +607,7 @@ test.describe('analytics', () => {
     await page.getByRole('button', { name: '4.5 u' }).click(); // quick-fill from the suggested range
     await page.getByPlaceholder('Note (optional)').fill('Vomited twice');
     await page.getByRole('button', { name: 'Save' }).click();
-    await page.getByRole('button', { name: /Share with team/ }).click();
+    await page.getByRole('button', { name: 'Copy' }).click();
     await expect.poll(() => events(page).map((e) => e.event)).toContain('log_shared');
 
     const names = events(page).map((e) => e.event);

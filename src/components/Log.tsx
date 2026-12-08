@@ -1,4 +1,4 @@
-import { BellRing, ClipboardList, Share2, Trash2 } from 'lucide-react';
+import { BellRing, ClipboardList, Copy, Mail, MessageSquare, Share2, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -13,7 +13,7 @@ import {
 import { SEV } from '@/lib/severity';
 import type { LogEntry, Profile } from '@/lib/types';
 import { track } from '@/lib/analytics';
-import { shareText } from '@/lib/share';
+import { mailtoHref, shareSubject, shareText, smsHref } from '@/lib/share';
 import { cn } from '@/lib/utils';
 import { episodePoints, TrendCharts } from './TrendChart';
 
@@ -68,11 +68,14 @@ export function Log({ log, setLog, profile }: { log: LogEntry[]; setLog: (l: Log
   const [confirmClear, setConfirmClear] = useState(false);
   const trend = episodePoints(log);
 
+  const text = shareText(log, profile);
+  const subject = shareSubject(profile);
+  const canShare = typeof navigator.share === 'function';
+
   const share = async () => {
-    const text = shareText(log, profile);
-    if (navigator.share) {
+    if (canShare) {
       try {
-        await navigator.share({ title: `Sick day update: ${profile.childName.trim() || 'Patient'}`, text });
+        await navigator.share({ title: subject, text });
         track('log_shared', { via: 'share_sheet', entries: log.length });
         return;
       } catch {
@@ -107,9 +110,36 @@ export function Log({ log, setLog, profile }: { log: LogEntry[]; setLog: (l: Log
           </CardContent>
         </Card>
       )}
-      <Button className="h-12 text-base" onClick={share}>
-        <Share2 /> {copied ? 'Copied' : 'Share with team / carer'}
-      </Button>
+      <Card>
+        <CardContent className="grid gap-2">
+          <div className="text-sm font-medium">Send to team / carer</div>
+          <div className="grid grid-cols-3 gap-2">
+            <Button asChild className="h-12">
+              <a href={mailtoHref(subject, text)} onClick={() => track('log_shared', { via: 'email', entries: log.length })}>
+                <Mail /> Email
+              </a>
+            </Button>
+            <Button asChild className="h-12">
+              <a href={smsHref(text)} onClick={() => track('log_shared', { via: 'sms', entries: log.length })}>
+                <MessageSquare /> Text
+              </a>
+            </Button>
+            <Button variant="outline" className="h-12" onClick={share}>
+              {copied ? (
+                'Copied'
+              ) : canShare ? (
+                <>
+                  <Share2 /> More
+                </>
+              ) : (
+                <>
+                  <Copy /> Copy
+                </>
+              )}
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
       {log.map((e) => {
         const sev = SEV[e.severity];
         return (

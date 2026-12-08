@@ -73,6 +73,15 @@ export function shareText(log: LogEntry[], profile: Profile, now = Date.now()): 
   );
   if (profile.tdd) out.push(`Usual total daily insulin: ${profile.tdd} units.`);
   if (profile.teamPhone) out.push(`Diabetes team: ${profile.teamPhone}`);
-  out.push('', `Sent from Sick Day Helper (a guide only): ${APP_URL}`);
+  out.push('', `Sent from Sick Day Helper: ${APP_URL}`);
   return out.join('\n');
 }
+
+export const shareSubject = (profile: Profile) => `Sick day update: ${profile.childName.trim() || 'Patient'}`;
+
+/** Opens the default mail app with subject and body filled in. */
+export const mailtoHref = (subject: string, body: string) =>
+  `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body.replace(/\n/g, '\r\n'))}`;
+
+/** Opens the messages app with the body filled in ("?&body=" works on both iOS and Android). */
+export const smsHref = (body: string) => `sms:?&body=${encodeURIComponent(body)}`;
