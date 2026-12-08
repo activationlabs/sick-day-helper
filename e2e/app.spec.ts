@@ -421,8 +421,9 @@ test.describe('log', () => {
     await page.getByRole('button', { name: 'Yes', exact: true }).click();
     await whatToDo(page);
     await page.getByRole('button', { name: 'Save' }).click();
-    const card = main(page).locator('[data-slot=card]').filter({ hasText: 'Glucose' }).first();
-    await expect(card).toContainText('Glucose—');
+    await expect(main(page)).toContainText('Glucose—');
+    await expect(main(page)).toContainText('Ketones—');
+    await expect(page.getByRole('img', { name: /over time/ })).toHaveCount(0); // nothing to draw
   });
 
   test('delete entry and clear log', async ({ page }) => {
@@ -614,9 +615,22 @@ test('host data-theme=dark switches to dark mode', async ({ page }) => {
 });
 
 test.describe('trend chart', () => {
-  test('no history → hint instead of a chart', async ({ page }) => {
+  test('first check → chart with one point, and the Log shows it after saving', async ({ page }) => {
     await start(page);
     await runCheck(page, '11', '0.7');
+    const g = page.getByRole('img', { name: 'Glucose over time' });
+    await expect(g).toBeVisible();
+    await expect(g.locator('circle[r="6"]')).toHaveCount(1); // the current reading
+    await expect(page.getByRole('img', { name: 'Blood ketones over time' })).toBeVisible();
+    await expect(main(page)).toContainText('Save each check to build the trend.');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByRole('img', { name: 'Glucose over time' })).toBeVisible();
+  });
+
+  test('danger signs with no readings and no history → hint instead of a chart', async ({ page }) => {
+    await start(page);
+    await page.getByRole('button', { name: 'Yes', exact: true }).click();
+    await whatToDo(page);
     await expect(main(page)).toContainText('Save each check to see glucose and ketones over time.');
     await expect(page.getByRole('img', { name: 'Glucose over time' })).toHaveCount(0);
   });
@@ -766,5 +780,47 @@ test.describe('install & offline', () => {
     await start(page);
     await page.getByRole('button', { name: 'Setup' }).click();
     await expect(page.getByText('Add to home screen', { exact: true })).toBeVisible();
+  });
+});
+
+/* ---------------- native feel ---------------- */
+
+test.describe('native feel', () => {
+  /** Every visible text element is unselectable, and double-clicking text selects nothing. */
+  async function expectNoSelectableText(page: Page) {
+    const selectable = await page.evaluate(() =>
+      [...document.querySelectorAll('body *')]
+        .filter((el) => {
+          if (el.closest('input, textarea')) return false;
+          const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim());
+          const r = el.getBoundingClientRect();
+          return own && r.width > 0 && r.height > 0 && getComputedStyle(el).userSelect !== 'none';
+        })
+        .map((el) => el.textContent!.trim().slice(0, 30)),
+    );
+    expect(selectable).toEqual([]);
+    const target = page.locator('main').getByText(/\w{4,}/).first();
+    await target.dblclick();
+    expect(await page.evaluate(() => window.getSelection()!.toString())).toBe('');
+  }
+
+  test('no text can be selected on any screen; fields still take text', async ({ page }) => {
+    await page.goto('/');
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await expectNoSelectableText(page); // consent screen
+    await page.getByRole('button', { name: 'I understand' }).click();
+    await expectNoSelectableText(page); // setup
+    await page.getByLabel('Total daily dose in units').fill('30');
+    expect(await page.getByLabel('Total daily dose in units').evaluate((e) => getComputedStyle(e).userSelect)).not.toBe('none');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expectNoSelectableText(page); // check: danger signs
+    await answerNo(page);
+    await expectNoSelectableText(page); // check: numbers
+    await enterNumbers(page, '15', '1.0');
+    await whatToDo(page);
+    await expectNoSelectableText(page); // result
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expectNoSelectableText(page); // log
   });
 });

@@ -17,7 +17,7 @@ import { Flowchart } from './Flowchart';
 import { HelpTip } from './HelpTip';
 import { NumInput } from './NumInput';
 import { Segmented } from './Segmented';
-import { episodePoints, TrendCharts } from './TrendChart';
+import { episodePoints, hasReadings, TrendCharts } from './TrendChart';
 
 interface Props {
   profile: Profile;
@@ -101,7 +101,9 @@ export function Check({ profile, plan, log, onSave, onEditSetup }: Props) {
 
   const ketones: KetoneReading =
     kMode === 'blood'
-      ? { kind: 'blood', value: Number(kBlood) }
+      ? kBlood === ''
+        ? { kind: 'none' } // not entered (e.g. danger-sign path skips the numbers)
+        : { kind: 'blood', value: Number(kBlood) }
       : kMode === 'urine'
         ? { kind: 'urine', level: kUrine }
         : { kind: 'none' };
@@ -490,8 +492,13 @@ export function Check({ profile, plan, log, onSave, onEditSetup }: Props) {
           </div>
         </CardHeader>
         <CardContent>
-          {trend.length > 1 ? (
-            <TrendCharts pts={trend} />
+          {hasReadings(trend) ? (
+            <>
+              <TrendCharts pts={trend} />
+              {trend.length === 1 && (
+                <p className="mt-2 text-sm text-muted-foreground">Save each check to build the trend.</p>
+              )}
+            </>
           ) : (
             <p className="text-sm text-muted-foreground">Save each check to see glucose and ketones over time.</p>
           )}

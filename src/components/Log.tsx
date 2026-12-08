@@ -17,7 +17,7 @@ import { track } from '@/lib/analytics';
 import { downloadIcs, googleCalendarHref, reminderFor } from '@/lib/reminder';
 import { mailtoHref, shareSubject, shareText, smsHref, smsText } from '@/lib/share';
 import { cn } from '@/lib/utils';
-import { episodePoints, TrendCharts } from './TrendChart';
+import { episodePoints, hasReadings, TrendCharts } from './TrendChart';
 
 const time = (iso: string) =>
   new Date(iso).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
@@ -145,7 +145,7 @@ export function Log({ log, setLog, profile }: { log: LogEntry[]; setLog: (l: Log
   return (
     <div className="flex flex-col gap-3">
       <NextCheck log={log} name={profile.childName} />
-      {trend.length > 1 && (
+      {hasReadings(trend) && (
         <Card>
           <CardContent>
             <TrendCharts pts={trend} />

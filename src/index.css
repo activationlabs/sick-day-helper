@@ -137,5 +137,22 @@
     scroll-padding: 70px 0 110px;
     overflow-x: hidden;
     -webkit-text-size-adjust: 100%;
+    /* App feel: no double-tap zoom or tap delay */
+    touch-action: manipulation;
+  }
+  /* Like a native app: taps and long-presses never select text or open the link/image callout.
+     Typing stays normal in fields. */
+  body {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  input,
+  textarea,
+  [contenteditable='true'] {
+    -webkit-user-select: text;
+    user-select: text;
+    -webkit-touch-callout: default;
   }
 }

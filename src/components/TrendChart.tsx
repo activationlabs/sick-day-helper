@@ -32,6 +32,9 @@ export function episodePoints(log: LogEntry[], current?: Omit<TrendPoint, 't' | 
   return pts;
 }
 
+/** True if there is at least one glucose or blood ketone value to draw. */
+export const hasReadings = (pts: TrendPoint[]) => pts.some((p) => p.glucose !== null || p.ketones !== null);
+
 const hhmm = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 
 function useWidth<T extends HTMLElement>() {
@@ -196,12 +199,12 @@ function Panel({
         {/* x labels: first and last time */}
         {pts.length > 0 && (
           <>
-            {(pts.length < 2 || x(pts.at(-1)!.t) - x(pts[0].t) > 80) && (
+            {pts.length > 1 && x(pts.at(-1)!.t) - x(pts[0].t) > 80 && (
               <text x={x(pts[0].t)} y={H - 4} textAnchor="start" className="fill-muted-foreground text-[11px]">
                 {hhmm(pts[0].t)}
               </text>
             )}
-            {pts.length > 1 && (
+            {(
               <text x={x(pts.at(-1)!.t)} y={H - 4} textAnchor="end" className="fill-muted-foreground text-[11px]">
                 {pts.at(-1)!.now ? 'Now' : hhmm(pts.at(-1)!.t)}
               </text>
@@ -226,9 +229,9 @@ function Panel({
 export function TrendCharts({ pts }: { pts: TrendPoint[] }) {
   const [ref, w] = useWidth<HTMLDivElement>();
   const [active, setActive] = useState<number | null>(null);
-  const t0 = pts[0]?.t ?? 0;
   const t1 = pts.at(-1)?.t ?? 1;
-  const span = Math.max(t1 - t0, 30 * 60_000);
+  const span = Math.max(t1 - (pts[0]?.t ?? 0), 30 * 60_000);
+  const t0 = t1 - span; // a single (or very recent) check sits at the right edge, where "now" is
   const pad = 10; // keep end markers inside
   const x = (t: number) => M.l + pad + ((t - t0) / span) * (w - M.l - M.r - pad * 2);
 
