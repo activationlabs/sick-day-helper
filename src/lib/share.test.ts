@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PROFILE } from './guidelines';
-import { shareText, smsText } from './share';
+import { mailtoHref, shareText, smsText } from './share';
 import type { LogEntry, Profile } from './types';
 
 const now = new Date('2026-12-08T15:00:00').getTime();
@@ -74,5 +74,13 @@ describe('smsText', () => {
   it('skips what was not measured', () => {
     const t = smsText([entry(0, 0, { kind: 'none' }, { title: 'Go to hospital emergency now', severity: 'emergency', recheckMinutes: 0 })], profile, now);
     expect(t).toMatch(/– EMERGENCY: Go to hospital emergency now\.$/);
+  });
+});
+
+describe('mailtoHref', () => {
+  it('fills the recipient only when there is one', () => {
+    expect(mailtoHref('', 'S', 'B')).toBe('mailto:?subject=S&body=B');
+    expect(mailtoHref(' nan@example.com ', 'S', 'a\nb')).toBe('mailto:nan%40example.com?subject=S&body=a%0D%0Ab');
+    expect(mailtoHref('a@x.com, b@y.com', 'S', 'B')).toBe('mailto:a%40x.com,b%40y.com?subject=S&body=B');
   });
 });

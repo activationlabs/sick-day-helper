@@ -112,8 +112,12 @@ export function smsText(log: LogEntry[], profile: Profile, now = Date.now()): st
 export const shareSubject = (profile: Profile) => `Sick day update: ${profile.childName.trim() || 'Patient'}`;
 
 /** Opens the default mail app with subject and body filled in. */
-export const mailtoHref = (subject: string, body: string) =>
-  `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body.replace(/\n/g, '\r\n'))}`;
+export const mailtoHref = (to: string, subject: string, body: string) =>
+  `mailto:${to
+    .split(/[,;\s]+/)
+    .filter(Boolean)
+    .map(encodeURIComponent)
+    .join(',')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body.replace(/\n/g, '\r\n'))}`;
 
 /** Opens the messages app with the body filled in ("?&body=" works on both iOS and Android). */
 export const smsHref = (body: string) => `sms:?&body=${encodeURIComponent(body)}`;

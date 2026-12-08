@@ -115,7 +115,7 @@ export function Log({ log, setLog, profile }: { log: LogEntry[]; setLog: (l: Log
           <div className="text-sm font-medium">Send to team / carer</div>
           <div className="grid grid-cols-3 gap-2">
             <Button asChild className="h-12">
-              <a href={mailtoHref(subject, text)} onClick={() => track('log_shared', { via: 'email', entries: log.length })}>
+              <a href={mailtoHref(profile.carerEmail, subject, text)} onClick={() => track('log_shared', { via: 'email', entries: log.length })}>
                 <Mail /> Email
               </a>
             </Button>

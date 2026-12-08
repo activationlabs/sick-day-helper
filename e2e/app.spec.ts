@@ -440,6 +440,16 @@ test.describe('log', () => {
     expect(text).not.toContain('guide only');
   });
 
+  test('carer email from Setup is filled in as the recipient', async ({ page }) => {
+    await start(page);
+    await page.getByRole('button', { name: 'Setup' }).click();
+    await page.getByLabel('Carer email').fill('nan@example.com');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await runCheck(page, '9', '0.2');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByRole('link', { name: 'Email' })).toHaveAttribute('href', /^mailto:nan%40example\.com\?subject=/);
+  });
+
   test('Email and Text open the mail / messages app with the log filled in', async ({ page }) => {
     await start(page);
     await runCheck(page, '9', '0.2');

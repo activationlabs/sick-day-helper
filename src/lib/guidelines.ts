@@ -42,6 +42,7 @@ export const DEFAULT_PROFILE: Profile = {
   teamName: '',
   teamPhone: '',
   pumpModel: '',
+  carerEmail: '',
 };
 
 export const RED_FLAGS: { id: RedFlag; icon: string; short: string; hint?: string }[] = [

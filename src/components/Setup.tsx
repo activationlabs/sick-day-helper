@@ -59,6 +59,7 @@ export function Setup({ profile: p, setProfile, plan, setPlan, onDone }: Props) 
       auto_mode: p.method === 'pump' ? p.hybridClosedLoop : null,
       team_phone_set: Boolean(p.teamPhone),
       name_set: Boolean(p.childName),
+      carer_email_set: Boolean(p.carerEmail.trim()),
       plan_customised: JSON.stringify(plan) !== JSON.stringify(DEFAULT_PLAN),
     });
     onDone();
@@ -258,9 +259,23 @@ export function Setup({ profile: p, setProfile, plan, setPlan, onDone }: Props) 
 
       <Card>
         <CardContent>
-          <Field label="Patient name">
-            <Input className="h-11" aria-label="Patient name" value={p.childName} onChange={(e) => set({ childName: e.target.value })} />
-          </Field>
+          <div className="grid gap-4">
+            <Field label="Patient name">
+              <Input className="h-11" aria-label="Patient name" value={p.childName} onChange={(e) => set({ childName: e.target.value })} />
+            </Field>
+            <Field label="Carer email" help="Filled in automatically when you email the log.">
+              <Input
+                className="h-11"
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                aria-label="Carer email"
+                placeholder="name@example.com"
+                value={p.carerEmail}
+                onChange={(e) => set({ carerEmail: e.target.value })}
+              />
+            </Field>
+          </div>
         </CardContent>
       </Card>
 
