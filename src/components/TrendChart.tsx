@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { ChevronLeft } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { LogEntry } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -50,7 +51,16 @@ function useWidth<T extends HTMLElement>() {
   return [ref, w] as const;
 }
 
-const M = { l: 30, r: 34, t: 10, b: 22 };
+const M = { l: 30, r: 34, t: 10, b: 22 }; // fixed y-axis gutters (left: scale, right: threshold labels)
+const PAD = { l: 10, r: 28 }; // inside the scrolling plot, so end markers and dose labels aren't clipped
+/** Narrowest time scale before the chart scrolls sideways: 48 px per hour. */
+const MIN_PX_PER_MS = 48 / 3600_000;
+const LABEL_GAP = 58; // px between time labels
+
+interface Scale {
+  x: (t: number) => number;
+  plotW: number; // full (scrollable) plot width
+}
 
 function Panel({
   title,
@@ -61,11 +71,13 @@ function Panel({
   lines,
   stroke,
   fill,
-  x,
-  width,
+  scale,
+  viewW,
   showDoses,
   active,
   setActive,
+  register,
+  moreLeft,
 }: {
   title: string;
   unit: string;
@@ -75,12 +87,15 @@ function Panel({
   lines: { v: number; label: string }[];
   stroke: string;
   fill: string;
-  x: (t: number) => number;
-  width: number;
+  scale: Scale;
+  viewW: number;
   showDoses?: boolean;
   active: number | null;
   setActive: (i: number | null) => void;
+  register: (el: HTMLDivElement | null) => void;
+  moreLeft: boolean;
 }) {
+  const { x, plotW } = scale;
   const H = showDoses ? 150 : 130;
   const plotB = H - M.b - (showDoses ? 18 : 0);
   const y = (v: number) => plotB - ((v - domain[0]) / (domain[1] - domain[0])) * (plotB - M.t);
@@ -92,6 +107,13 @@ function Panel({
   const path = series.map((d, k) => `${k ? 'L' : 'M'}${x(d.p.t).toFixed(1)},${y(d.v).toFixed(1)}`).join('');
   const last = series.at(-1);
   const act = active !== null ? series.find((d) => d.i === active) : undefined;
+
+  // Time labels: always the newest, then older ones right-to-left where there is room.
+  const labelled: number[] = [];
+  for (let i = pts.length - 1; i >= 0; i--) {
+    const px = x(pts[i].t);
+    if (!labelled.length || x(pts[labelled.at(-1)!].t) - px >= LABEL_GAP) labelled.push(i);
+  }
 
   // nearest point by x for tap / hover
   const pick = (clientX: number, rect: DOMRect) => {
@@ -121,97 +143,123 @@ function Panel({
           </span>
         )}
       </figcaption>
-      <svg
-        width={width}
-        height={H}
-        role="img"
-        aria-label={`${title} over time`}
-        className="block touch-none overflow-visible select-none"
-        onPointerMove={(e) => pick(e.clientX, e.currentTarget.getBoundingClientRect())}
-        onPointerDown={(e) => pick(e.clientX, e.currentTarget.getBoundingClientRect())}
-        onPointerLeave={(e) => e.pointerType === 'mouse' && setActive(null)}
-      >
-        {/* threshold lines */}
-        {lines.map((l) => (
-          <g key={l.v}>
-            <line
-              x1={M.l}
-              x2={width - M.r}
-              y1={y(l.v)}
-              y2={y(l.v)}
-              className="stroke-muted-foreground/40"
-              strokeDasharray="4 4"
-            />
-            <text x={width - M.r + 6} y={y(l.v) + 4} className="fill-muted-foreground text-[11px]">
+      <div className="relative" style={{ height: H }}>
+        {/* scrolling plot: time runs left to right, opens scrolled to the newest */}
+        <div
+          ref={register}
+          data-chart-scroll
+          className="absolute inset-y-0 overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:thin]"
+          style={{ left: M.l, width: Math.max(viewW - M.l - M.r, 0) }}
+        >
+          <svg
+            width={plotW}
+            height={H}
+            role="img"
+            aria-label={`${title} over time`}
+            className="block touch-pan-x select-none"
+            onPointerMove={(e) => e.pointerType === 'mouse' && pick(e.clientX, e.currentTarget.getBoundingClientRect())}
+            onPointerDown={(e) => pick(e.clientX, e.currentTarget.getBoundingClientRect())}
+            onPointerLeave={(e) => e.pointerType === 'mouse' && setActive(null)}
+          >
+            {lines.map((l) => (
+              <line
+                key={l.v}
+                x1={0}
+                x2={plotW}
+                y1={y(l.v)}
+                y2={y(l.v)}
+                className="stroke-muted-foreground/40"
+                strokeDasharray="4 4"
+              />
+            ))}
+            <line x1={0} x2={plotW} y1={plotB} y2={plotB} className="stroke-border" />
+
+            {act && <line x1={x(act.p.t)} x2={x(act.p.t)} y1={M.t} y2={plotB} className="stroke-foreground/30" />}
+
+            {series.length > 1 && (
+              <path d={path} fill="none" strokeWidth={2} strokeLinejoin="round" className={stroke} />
+            )}
+            {series.map((d) => (
+              <circle
+                key={d.i}
+                cx={x(d.p.t)}
+                cy={y(d.v)}
+                r={d.p.now ? 6 : 4}
+                strokeWidth={2}
+                className={cn(fill, 'stroke-card')}
+              />
+            ))}
+            {last?.p.now && (
+              <circle
+                cx={x(last.p.t)}
+                cy={y(last.v)}
+                r={10}
+                fill="none"
+                strokeWidth={1.5}
+                className={cn(stroke, 'opacity-40')}
+              />
+            )}
+
+            {showDoses &&
+              pts.map(
+                (p, i) =>
+                  p.dose && (
+                    <g key={`d${i}`}>
+                      <path
+                        d={`M${x(p.t) - 5},${plotB + 16} L${x(p.t) + 5},${plotB + 16} L${x(p.t)},${plotB + 8} Z`}
+                        className="fill-violet-600 dark:fill-violet-400"
+                      />
+                      <text
+                        x={x(p.t) > plotW - 36 ? x(p.t) - 8 : x(p.t) + 8}
+                        y={plotB + 16}
+                        textAnchor={x(p.t) > plotW - 36 ? 'end' : 'start'}
+                        className="fill-muted-foreground text-[11px]"
+                      >
+                        {p.dose}u
+                      </text>
+                    </g>
+                  ),
+              )}
+
+            {labelled.map((i) => {
+              const px = x(pts[i].t);
+              const anchor = px < 24 ? 'start' : px > plotW - 24 ? 'end' : 'middle';
+              return (
+                <text key={`t${i}`} x={px} y={H - 4} textAnchor={anchor} className="fill-muted-foreground text-[11px]">
+                  {pts[i].now ? 'Now' : hhmm(pts[i].t)}
+                </text>
+              );
+            })}
+          </svg>
+        </div>
+
+        {/* earlier checks are off to the left: fade + arrow */}
+        {moreLeft && (
+          <div
+            className="pointer-events-none absolute inset-y-0 flex w-8 items-center bg-gradient-to-r from-card to-transparent"
+            style={{ left: M.l }}
+            aria-hidden
+          >
+            <ChevronLeft className="size-4 text-muted-foreground" />
+          </div>
+        )}
+        {/* fixed y axis (left) and threshold labels (right) stay put while the plot scrolls */}
+        <svg className="pointer-events-none absolute top-0 left-0" width={M.l} height={H} aria-hidden>
+          <text x={M.l - 6} y={plotB + 4} textAnchor="end" className="fill-muted-foreground text-[11px]">
+            {domain[0]}
+          </text>
+          <text x={M.l - 6} y={M.t + 4} textAnchor="end" className="fill-muted-foreground text-[11px]">
+            {domain[1]}
+          </text>
+        </svg>
+        <svg className="pointer-events-none absolute top-0 right-0" width={M.r} height={H} aria-hidden>
+          {lines.map((l) => (
+            <text key={l.v} x={6} y={y(l.v) + 4} className="fill-muted-foreground text-[11px]">
               {l.label}
             </text>
-          </g>
-        ))}
-        {/* baseline + y extremes */}
-        <line x1={M.l} x2={width - M.r} y1={plotB} y2={plotB} className="stroke-border" />
-        <text x={M.l - 6} y={plotB + 4} textAnchor="end" className="fill-muted-foreground text-[11px]">
-          {domain[0]}
-        </text>
-        <text x={M.l - 6} y={M.t + 4} textAnchor="end" className="fill-muted-foreground text-[11px]">
-          {domain[1]}
-        </text>
-
-        {/* crosshair */}
-        {act && <line x1={x(act.p.t)} x2={x(act.p.t)} y1={M.t} y2={plotB} className="stroke-foreground/30" />}
-
-        {/* line + points */}
-        {series.length > 1 && <path d={path} fill="none" strokeWidth={2} strokeLinejoin="round" className={stroke} />}
-        {series.map((d) => (
-          <circle
-            key={d.i}
-            cx={x(d.p.t)}
-            cy={y(d.v)}
-            r={d.p.now ? 6 : 4}
-            strokeWidth={2}
-            className={cn(fill, 'stroke-card')}
-          />
-        ))}
-        {last?.p.now && (
-          <circle cx={x(last.p.t)} cy={y(last.v)} r={10} fill="none" strokeWidth={1.5} className={cn(stroke, 'opacity-40')} />
-        )}
-
-        {/* extra insulin doses */}
-        {showDoses &&
-          pts.map(
-            (p, i) =>
-              p.dose && (
-                <g key={`d${i}`}>
-                  <path
-                    d={`M${x(p.t) - 5},${plotB + 16} L${x(p.t) + 5},${plotB + 16} L${x(p.t)},${plotB + 8} Z`}
-                    className="fill-violet-600 dark:fill-violet-400"
-                  />
-                  <text
-                    x={x(p.t) + 8}
-                    y={plotB + 16}
-                    className="fill-muted-foreground text-[11px]"
-                  >
-                    {p.dose}u
-                  </text>
-                </g>
-              ),
-          )}
-
-        {/* x labels: first and last time */}
-        {pts.length > 0 && (
-          <>
-            {pts.length > 1 && x(pts.at(-1)!.t) - x(pts[0].t) > 80 && (
-              <text x={x(pts[0].t)} y={H - 4} textAnchor="start" className="fill-muted-foreground text-[11px]">
-                {hhmm(pts[0].t)}
-              </text>
-            )}
-            {(
-              <text x={x(pts.at(-1)!.t)} y={H - 4} textAnchor="end" className="fill-muted-foreground text-[11px]">
-                {pts.at(-1)!.now ? 'Now' : hhmm(pts.at(-1)!.t)}
-              </text>
-            )}
-          </>
-        )}
-      </svg>
+          ))}
+        </svg>
+      </div>
       {/* tooltip */}
       <div className="h-5 text-xs text-muted-foreground tabular-nums" aria-live="polite">
         {act && (
@@ -225,17 +273,45 @@ function Panel({
   );
 }
 
-/** Glucose and ketones over the episode: two small charts sharing one time axis (never a dual axis). */
+/**
+ * Glucose and ketones over the episode: two small charts sharing one time axis (never a dual axis).
+ * Time runs left to right from the first check. Few checks stretch to fill the width; many checks
+ * scroll sideways, opened at the right end so the newest is in view. Both charts scroll together.
+ */
 export function TrendCharts({ pts }: { pts: TrendPoint[] }) {
   const [ref, w] = useWidth<HTMLDivElement>();
   const [active, setActive] = useState<number | null>(null);
-  const t1 = pts.at(-1)?.t ?? 1;
-  const span = Math.max(t1 - (pts[0]?.t ?? 0), 30 * 60_000);
-  const t0 = t1 - span; // a single (or very recent) check sits at the right edge, where "now" is
-  const pad = 10; // keep end markers inside
-  const x = (t: number) => M.l + pad + ((t - t0) / span) * (w - M.l - M.r - pad * 2);
+  const scrollers = useRef<Set<HTMLDivElement>>(new Set());
+  const [moreLeft, setMoreLeft] = useState(false);
 
-  const gMax = Math.max(20, ...pts.map((p) => p.glucose ?? 0)) ;
+  const t0 = pts[0]?.t ?? 0;
+  const span = (pts.at(-1)?.t ?? 0) - t0;
+  const avail = Math.max(w - M.l - M.r - PAD.l - PAD.r, 1);
+  const pxPerMs = span > 0 ? Math.max(avail / span, MIN_PX_PER_MS) : 0;
+  const scale: Scale = {
+    x: (t) => PAD.l + (t - t0) * pxPerMs,
+    plotW: Math.max(PAD.l + span * pxPerMs + PAD.r, avail + PAD.l + PAD.r),
+  };
+
+  // Open at the newest data (right end) whenever the data or width changes.
+  const lastT = pts.at(-1)?.t;
+  useLayoutEffect(() => {
+    for (const el of scrollers.current) el.scrollLeft = el.scrollWidth;
+    const first = scrollers.current.values().next().value;
+    setMoreLeft(!!first && first.scrollLeft > 2);
+  }, [lastT, pts.length, w]);
+
+  const register = (el: HTMLDivElement | null) => {
+    if (!el) return;
+    if (scrollers.current.has(el)) return;
+    scrollers.current.add(el);
+    el.addEventListener('scroll', () => {
+      for (const other of scrollers.current) if (other !== el && other.scrollLeft !== el.scrollLeft) other.scrollLeft = el.scrollLeft;
+      setMoreLeft(el.scrollLeft > 2);
+    });
+  };
+
+  const gMax = Math.max(20, ...pts.map((p) => p.glucose ?? 0));
   const kMax = Math.max(2, ...pts.map((p) => p.ketones ?? 0));
   const hasKetones = pts.some((p) => p.ketones !== null);
 
@@ -253,11 +329,13 @@ export function TrendCharts({ pts }: { pts: TrendPoint[] }) {
         ]}
         stroke={GLUCOSE}
         fill={GLUCOSE_FILL}
-        x={x}
-        width={w}
+        scale={scale}
+        viewW={w}
         showDoses
         active={active}
         setActive={setActive}
+        register={register}
+        moreLeft={moreLeft}
       />
       {hasKetones && (
         <Panel
@@ -272,10 +350,12 @@ export function TrendCharts({ pts }: { pts: TrendPoint[] }) {
           ]}
           stroke={KETONE}
           fill={KETONE_FILL}
-          x={x}
-          width={w}
+          scale={scale}
+          viewW={w}
           active={active}
           setActive={setActive}
+          register={register}
+          moreLeft={moreLeft}
         />
       )}
       <div className="flex items-center gap-1.5 text-xs text-muted-foreground">

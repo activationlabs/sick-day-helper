@@ -635,6 +635,70 @@ test.describe('trend chart', () => {
     await expect(page.getByRole('img', { name: 'Glucose over time' })).toHaveCount(0);
   });
 
+  const entry = (now: number, agoH: number, g: number, k: number) => ({
+    id: String(agoH),
+    time: new Date(now - agoH * 3600e3).toISOString(),
+    input: { glucose: g, ketones: { kind: 'blood', value: k }, redFlags: [], extraDosesGiven: 0, hypoTreatmentsGiven: 0 },
+    severity: 'action',
+    title: 'Ketones: give extra insulin',
+    dose: null,
+    doseGiven: null,
+    note: '',
+    recheckMinutes: 120,
+  });
+  /** Scroll state of the chart scrollers, and where the first / newest points sit inside the visible area. */
+  const chartState = (page: Page) =>
+    page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>('[data-chart-scroll]')].map((el) => {
+        const box = el.getBoundingClientRect();
+        const dots = [...el.querySelectorAll('circle[stroke-width="2"]')].map((c) => c.getBoundingClientRect());
+        return {
+          scrollable: el.scrollWidth > el.clientWidth + 1,
+          atRightEnd: Math.abs(el.scrollLeft + el.clientWidth - el.scrollWidth) <= 1,
+          scrollLeft: el.scrollLeft,
+          firstFromLeft: dots[0].left - box.left,
+          newestVisible: dots.at(-1)!.right <= box.right + 1 && dots.at(-1)!.left >= box.left - 1,
+        };
+      }),
+    );
+
+  test('few checks: starts at the left edge, fills the width, no sideways scroll', async ({ page }) => {
+    const now = Date.now();
+    await start(page, {}, { 'sickday.log.v1': [entry(now, 2, 15, 1.1), entry(now, 4, 17, 1.6)] });
+    await runCheck(page, '12', '0.8');
+    await page.getByRole('img', { name: 'Glucose over time' }).scrollIntoViewIfNeeded();
+    for (const c of await chartState(page)) {
+      expect(c.scrollable).toBe(false);
+      expect(c.firstFromLeft).toBeLessThan(16); // oldest check at the left
+      expect(c.newestVisible).toBe(true);
+    }
+    await expect(page.locator('.lucide-chevron-left')).toHaveCount(0);
+  });
+
+  test('many checks: scrolls sideways, opens at the newest, both charts scroll together', async ({ page }) => {
+    const now = Date.now();
+    const log = Array.from({ length: 12 }, (_, i) => entry(now, 22 - i * 2 + 2, 14 + (i % 3), 0.7 + (i % 4) * 0.3)).reverse();
+    await start(page, {}, { 'sickday.log.v1': log });
+    await runCheck(page, '12', '0.8');
+    await page.getByRole('img', { name: 'Glucose over time' }).scrollIntoViewIfNeeded();
+    const before = await chartState(page);
+    expect(before).toHaveLength(2);
+    for (const c of before) {
+      expect(c.scrollable).toBe(true);
+      expect(c.atRightEnd).toBe(true);
+      expect(c.newestVisible).toBe(true);
+    }
+    await expect(page.locator('.lucide-chevron-left')).toHaveCount(2); // “earlier checks to the left” hint
+    // scroll the glucose chart back in time → the ketone chart follows, hint goes away at the start
+    await page.locator('[data-chart-scroll]').first().evaluate((el) => (el.scrollLeft = 0));
+    await expect.poll(async () => (await chartState(page)).map((c) => c.scrollLeft)).toEqual([0, 0]);
+    await expect(page.locator('.lucide-chevron-left')).toHaveCount(0);
+    // the Log opens at the newest too
+    await page.getByRole('button', { name: 'Save' }).click();
+    await page.getByRole('img', { name: 'Glucose over time' }).scrollIntoViewIfNeeded();
+    for (const c of await chartState(page)) expect(c.atRightEnd).toBe(true);
+  });
+
   test('history + current reading → glucose and ketone charts with doses', async ({ page }) => {
     const now = Date.now();
     const mk = (agoH: number, g: number, k: number, dose: number | null) => ({
